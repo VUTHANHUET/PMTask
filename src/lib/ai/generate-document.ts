@@ -8,6 +8,67 @@ export interface GenerateDocumentResult {
 }
 
 /**
+ * Trích xuất an toàn full_text và replacements từ phản hồi AI kể cả khi JSON bị lỗi định dạng ký tự thoát.
+ */
+function parseAiResponse(rawText: string): { fullText: string; replacements: Record<string, string> } {
+  const cleaned = rawText
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/```\s*$/i, "")
+    .trim();
+
+  // 1. Thử JSON.parse chuẩn
+  try {
+    const parsed = JSON.parse(cleaned);
+    if (parsed.full_text) {
+      return {
+        fullText: String(parsed.full_text).trim(),
+        replacements: parsed.replacements || {},
+      };
+    }
+  } catch {
+    // Tiếp tục fallback bên dưới
+  }
+
+  // 2. Fallback regex trích xuất "full_text"
+  const fullTextMatch = cleaned.match(/"full_text"\s*:\s*"([\s\S]*?)"(?=\s*\}|\s*,\s*"replacements")/);
+  let extractedFullText = "";
+  if (fullTextMatch?.[1]) {
+    extractedFullText = fullTextMatch[1]
+      .replace(/\\n/g, "\n")
+      .replace(/\\t/g, "\t")
+      .replace(/\\"/g, '"');
+  }
+
+  // 3. Fallback regex trích xuất "replacements"
+  const replacements: Record<string, string> = {};
+  const replacementsMatch = cleaned.match(/"replacements"\s*:\s*\{([\s\S]*?)\}/);
+  if (replacementsMatch?.[1]) {
+    const kvPairs = replacementsMatch[1].matchAll(/"([^"]+)"\s*:\s*"([^"]+)"/g);
+    for (const m of kvPairs) {
+      if (m[1] && m[2]) {
+        replacements[m[1]] = m[2];
+      }
+    }
+  }
+
+  if (extractedFullText) {
+    return { fullText: extractedFullText, replacements };
+  }
+
+  // 4. Nếu không thể trích xuất JSON, làm sạch các trường JSON khỏi văn bản thô
+  const sanitizedText = cleaned
+    .replace(/\{\s*"replacements"[\s\S]*?"full_text"\s*:\s*"/i, "")
+    .replace(/"\s*\}\s*$/i, "")
+    .replace(/\\n/g, "\n")
+    .replace(/\\t/g, "\t")
+    .replace(/\\"/g, '"')
+    .trim();
+
+  return { fullText: sanitizedText || cleaned, replacements };
+}
+
+/**
  * Gọi AI để sinh nội dung văn bản dựa trên template và context.
  * Nếu có rawTemplateText từ file .docx tải lên, AI sẽ bám sát 100% cấu trúc gốc
  * và trả về bảng thay thế dữ liệu (replacements) để điền vào file Word gốc.
@@ -33,8 +94,9 @@ export async function generateDocument(
   }
 
   let prompt = "";
+  const isCustomDocx = Boolean(rawTemplateText && rawTemplateText.trim().length > 0);
 
-  if (rawTemplateText && rawTemplateText.trim().length > 0) {
+  if (isCustomDocx) {
     prompt = `Bạn là chuyên gia soạn thảo văn bản hành chính & kỹ thuật tại Viettel Networks.
 Nhiệm vụ của bạn là ĐIỀN DỮ LIỆU THỰC TẾ CỦA DỰ ÁN VÀO FILE BIỂU MẪU CỦA ĐƠN VỊ.
 
@@ -61,7 +123,7 @@ NỘI DUNG MẪU BIỂU GỐC CỦA ĐƠN VỊ:
 ${rawTemplateText}
 ---
 
-HÃY TRẢ VỀ DUY NHẤT MỘT ĐỐI TƯỢNG JSON với cấu trúc (không kèm giải thích bên ngoài):
+HÃY TRẢ VỀ DUY NHẤT MỘT ĐỐI TƯỢNG JSON với cấu trúc (không kèm markdown code fence hoặc giải thích bên ngoài):
 {
   "replacements": {
     "đoạn_dấu_chấm_hoặc_thẻ_cần_thay_thế_1": "giá_trị_điền_1",
@@ -75,7 +137,7 @@ HÃY TRẢ VỀ DUY NHẤT MỘT ĐỐI TƯỢNG JSON với cấu trúc (không 
 
   try {
     const ai = new GoogleGenAI({ apiKey: geminiKey });
-    const candidateModels = ["gemini-3.6-flash", "gemini-2.5-flash-lite", "gemini-2.5-flash"];
+    const candidateModels = ["gemini-3.6-flash"];
 
     let lastError: Error | null = null;
     for (const model of candidateModels) {
@@ -83,22 +145,21 @@ HÃY TRẢ VỀ DUY NHẤT MỘT ĐỐI TƯỢNG JSON với cấu trúc (không 
         const response = await ai.models.generateContent({
           model,
           contents: prompt,
+          config: isCustomDocx
+            ? {
+                responseMimeType: "application/json",
+              }
+            : undefined,
         });
 
         const text = response.text;
         if (text) {
-          if (rawTemplateText) {
-            // Parse JSON response
-            try {
-              const cleaned = text.replace(/```json\s*/gi, "").replace(/```\s*$/gi, "").trim();
-              const parsed = JSON.parse(cleaned);
-              return {
-                content: parsed.full_text || text,
-                replacements: parsed.replacements || {},
-              };
-            } catch {
-              return { content: text };
-            }
+          if (isCustomDocx) {
+            const { fullText, replacements } = parseAiResponse(text);
+            return {
+              content: fullText,
+              replacements,
+            };
           }
           return { content: text };
         }

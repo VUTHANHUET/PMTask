@@ -15,8 +15,28 @@ export interface RenderPdfOptions {
  * Chia đoạn văn bản thành các dòng vừa vặn với độ rộng maxWidth của trang.
  */
 function wrapText(text: string, maxWidth: number, fontSize: number, font: any): string[] {
+  let cleanText = text;
+
+  // Bảo vệ: Nếu text là chuỗi JSON raw, trích xuất full_text
+  if (cleanText.includes('"full_text"')) {
+    try {
+      const parsed = JSON.parse(cleanText.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim());
+      if (parsed.full_text) {
+        cleanText = parsed.full_text;
+      }
+    } catch {
+      const match = cleanText.match(/"full_text"\s*:\s*"([\s\S]*?)"(?=\s*\}|\s*,\s*"replacements")/);
+      if (match?.[1]) {
+        cleanText = match[1].replace(/\\n/g, "\n").replace(/\\t/g, "  ").replace(/\\"/g, '"');
+      }
+    }
+  }
+
+  // Chuyển ký tự tab thành khoảng trắng
+  cleanText = cleanText.replace(/\t/g, "    ");
+
   const lines: string[] = [];
-  const paragraphs = text.split("\n");
+  const paragraphs = cleanText.split("\n");
 
   for (const para of paragraphs) {
     // Làm sạch markdown formatting thô
