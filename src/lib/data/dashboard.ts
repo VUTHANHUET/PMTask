@@ -2,11 +2,22 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TaskStatus } from "@/lib/constants/task-status";
 import { computeEffectiveStatus } from "@/lib/utils/task-status";
 
+export interface AssigneeWorkloadStat {
+  id: string | null;
+  name: string;
+  avatarUrl: string | null;
+  total: number;
+  completed: number;
+  overdue: number;
+  isUnassigned: boolean;
+}
+
 export interface DashboardStats {
   /** Tổng quan */
   totalProjects: number;
   totalTasks: number;
   totalMembers: number;
+  unassignedTasksCount: number;
 
   /** Phân bố task theo trạng thái (tính cả overdue động) */
   tasksByStatus: Record<TaskStatus, number>;
@@ -45,6 +56,9 @@ export interface DashboardStats {
 
   /** Phân bố task theo phòng ban */
   tasksByDepartment: { department: string; count: number }[];
+
+  /** Phân bố task theo người phụ trách & Chưa gán */
+  tasksByAssignee: AssigneeWorkloadStat[];
 }
 
 export async function getDashboardStats(
@@ -65,7 +79,7 @@ export async function getDashboardStats(
       .select("id, title, project_id, phase_id, status, effective_status, deadline, planned_start, department, assignee_id, parent_task_id"),
     supabase
       .from("profiles")
-      .select("id, full_name"),
+      .select("id, full_name, avatar_url"),
   ]);
 
   const projectList = projects ?? [];
@@ -74,6 +88,7 @@ export async function getDashboardStats(
 
   const nameById = new Map(profileList.map(p => [p.id, p.full_name ?? ""]));
   const projectNameById = new Map(projectList.map(p => [p.id, p.name]));
+  const profileMap = new Map(profileList.map(p => [p.id, p]));
 
   // Tính effective status cho mỗi task
   const tasksWithEffective = taskList.map(t => ({
@@ -161,6 +176,50 @@ export async function getDashboardStats(
     .map(([department, count]) => ({ department, count }))
     .sort((a, b) => b.count - a.count);
 
+  // 6. Task theo người phụ trách (Assignee / Owner) & Chưa gán
+  const assigneeMap = new Map<string | null, { total: number; completed: number; overdue: number }>();
+  for (const t of tasksWithEffective) {
+    const key = t.assignee_id ?? null;
+    const entry = assigneeMap.get(key) ?? { total: 0, completed: 0, overdue: 0 };
+    entry.total += 1;
+    if (t.effectiveStatus === "completed") entry.completed += 1;
+    if (t.effectiveStatus === "overdue") entry.overdue += 1;
+    assigneeMap.set(key, entry);
+  }
+
+  const tasksByAssignee: AssigneeWorkloadStat[] = [...assigneeMap.entries()]
+    .map(([assigneeId, counts]) => {
+      if (!assigneeId) {
+        return {
+          id: null,
+          name: "Chưa gán",
+          avatarUrl: null,
+          total: counts.total,
+          completed: counts.completed,
+          overdue: counts.overdue,
+          isUnassigned: true,
+        };
+      }
+      const prof = profileMap.get(assigneeId);
+      return {
+        id: assigneeId,
+        name: prof?.full_name || "Chưa đặt tên",
+        avatarUrl: prof?.avatar_url || null,
+        total: counts.total,
+        completed: counts.completed,
+        overdue: counts.overdue,
+        isUnassigned: false,
+      };
+    })
+    .sort((a, b) => {
+      // Ưu tiên "Chưa gán" lên trước nếu có task chưa gán, hoặc sort theo total desc
+      if (a.isUnassigned && a.total > 0) return -1;
+      if (b.isUnassigned && b.total > 0) return 1;
+      return b.total - a.total;
+    });
+
+  const unassignedTasksCount = assigneeMap.get(null)?.total ?? 0;
+
   // Đếm members (unique profiles có ít nhất 1 task được gán)
   const uniqueMembers = new Set(tasksWithEffective.map(t => t.assignee_id).filter(Boolean));
 
@@ -168,10 +227,12 @@ export async function getDashboardStats(
     totalProjects: projectList.length,
     totalTasks: tasksWithEffective.length,
     totalMembers: uniqueMembers.size,
+    unassignedTasksCount,
     tasksByStatus,
     projectProgress,
     upcomingDeadlines,
     overdueTasks,
     tasksByDepartment,
+    tasksByAssignee,
   };
 }

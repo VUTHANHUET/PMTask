@@ -8,12 +8,16 @@ import {
   AlertTriangle,
   Clock,
   Building2,
+  UserX,
+  UserCheck,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { getDashboardStats } from "@/lib/data/dashboard";
+import { getDashboardStats, type AssigneeWorkloadStat } from "@/lib/data/dashboard";
 import { Card, SectionHeader } from "@/components/ui";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { TASK_STATUS_LABELS, type TaskStatus } from "@/lib/constants/task-status";
 import { ProgressBar } from "@/components/projects/progress-bar";
+import { cn } from "@/lib/utils/cn";
 
 /* ---------- Stat card ---------- */
 function StatCard({
@@ -28,7 +32,7 @@ function StatCard({
   accent: string;
 }) {
   return (
-    <div className="flex items-center gap-4 rounded-xl border border-gray-3 bg-white p-5">
+    <div className="flex items-center gap-4 rounded-xl border border-gray-3 bg-white p-5 shadow-2xs">
       <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${accent}`}>
         <Icon className="h-5 w-5" />
       </div>
@@ -99,19 +103,72 @@ function DepartmentChart({ departments }: { departments: { department: string; c
   const max = departments[0]?.count ?? 1;
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2.5">
       {departments.slice(0, 8).map((d) => (
         <div key={d.department} className="flex items-center gap-3 text-sm">
-          <span className="w-28 shrink-0 truncate text-gray-1" title={d.department}>
+          <span className="w-28 shrink-0 truncate text-xs font-medium text-gray-1" title={d.department}>
             {d.department}
           </span>
-          <div className="h-4 flex-1 overflow-hidden rounded-full bg-gray-3/40">
+          <div className="h-3.5 flex-1 overflow-hidden rounded-full bg-gray-3/40">
             <div
               className="h-full rounded-full bg-viettel-red/80 transition-all"
               style={{ width: `${(d.count / max) * 100}%` }}
             />
           </div>
-          <span className="w-8 shrink-0 text-right font-semibold text-ink">{d.count}</span>
+          <span className="w-8 shrink-0 text-right text-xs font-bold text-ink">{d.count}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- Assignee / Owner breakdown ---------- */
+function AssigneeChart({ assignees }: { assignees: AssigneeWorkloadStat[] }) {
+  const max = Math.max(...assignees.map((a) => a.total), 1);
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      {assignees.slice(0, 8).map((a, idx) => (
+        <div key={a.id ?? `unassigned-${idx}`} className="flex items-center gap-3 text-sm">
+          <div className="flex w-36 shrink-0 items-center gap-2">
+            {a.isUnassigned ? (
+              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                <UserX className="h-3.5 w-3.5" />
+              </div>
+            ) : (
+              <UserAvatar name={a.name} avatarUrl={a.avatarUrl} size="xs" className="ring-1 ring-gray-3" />
+            )}
+            <span
+              className={cn(
+                "truncate text-xs",
+                a.isUnassigned ? "font-bold text-amber-800" : "font-medium text-ink",
+              )}
+              title={a.name}
+            >
+              {a.name}
+            </span>
+          </div>
+
+          <div className="h-3.5 flex-1 overflow-hidden rounded-full bg-gray-3/40">
+            <div
+              className={cn(
+                "h-full rounded-full transition-all",
+                a.isUnassigned
+                  ? "bg-amber-500/85"
+                  : "bg-gradient-to-r from-viettel-red via-rose-500 to-red-600",
+              )}
+              style={{ width: `${(a.total / max) * 100}%` }}
+            />
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1 text-right">
+            <span className="w-6 text-xs font-bold text-ink">{a.total}</span>
+            {a.overdue > 0 && (
+              <span className="rounded bg-red-100 px-1 py-0.5 text-[10px] font-bold text-viettel-red" title="Quá hạn">
+                {a.overdue} trễ
+              </span>
+            )}
+          </div>
         </div>
       ))}
     </div>
@@ -129,22 +186,43 @@ export default async function DashboardPage() {
   const stats = await getDashboardStats(supabase);
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6">
-      <SectionHeader icon={LayoutDashboard} title="Tổng quan" subtitle="Thống kê dự án & tiến độ" />
+    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+      <SectionHeader icon={LayoutDashboard} title="Tổng quan" subtitle="Thống kê dự án & tiến độ thời gian thực" />
 
       {/* KPI cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard icon={FolderKanban} label="Dự án" value={stats.totalProjects} accent="bg-sky-100 text-sky-700" />
         <StatCard icon={CheckCircle2} label="Tổng đầu việc" value={stats.totalTasks} accent="bg-emerald-100 text-emerald-700" />
+        <StatCard
+          icon={UserX}
+          label="Đầu việc chưa gán"
+          value={stats.unassignedTasksCount}
+          accent="bg-amber-100 text-amber-800 font-bold"
+        />
         <StatCard icon={AlertTriangle} label="Quá hạn" value={stats.tasksByStatus.overdue} accent="bg-viettel-red/10 text-viettel-red" />
-        <StatCard icon={Users} label="Thành viên tham gia" value={stats.totalMembers} accent="bg-violet-100 text-violet-700" />
       </div>
 
-      {/* Phân bố trạng thái + Phòng ban */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      {/* 3 cards: Trạng thái, Người phụ trách & Chưa gán, Phòng ban */}
+      <div className="grid gap-6 lg:grid-cols-3">
         <Card>
-          <h3 className="mb-4 font-semibold text-ink">Phân bố trạng thái task</h3>
+          <h3 className="mb-4 font-semibold text-ink">Phân bố trạng thái</h3>
           <StatusBarChart tasksByStatus={stats.tasksByStatus} total={stats.totalTasks} />
+        </Card>
+
+        <Card>
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="font-semibold text-ink">Đầu việc theo Owner</h3>
+            {stats.unassignedTasksCount > 0 && (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                {stats.unassignedTasksCount} chưa gán
+              </span>
+            )}
+          </div>
+          {stats.tasksByAssignee.length === 0 ? (
+            <p className="text-sm text-gray-2">Chưa có dữ liệu.</p>
+          ) : (
+            <AssigneeChart assignees={stats.tasksByAssignee} />
+          )}
         </Card>
 
         <Card>
@@ -183,7 +261,7 @@ export default async function DashboardPage() {
                 <div className="flex gap-3 text-xs text-gray-2">
                   <span>{p.completed}/{p.total} hoàn thành</span>
                   {p.overdue > 0 && (
-                    <span className="text-viettel-red">{p.overdue} quá hạn</span>
+                    <span className="text-viettel-red font-medium">{p.overdue} quá hạn</span>
                   )}
                 </div>
               </Link>
