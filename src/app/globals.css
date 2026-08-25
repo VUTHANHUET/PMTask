@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #0a0a0a;
+}
+
+/*
+ * Bảng màu Viettel Networks — xem docs/design-system.md.
+ * QUY TẮC BẮT BUỘC: nền luôn sáng (background/surface), không có token nền tối.
+ * App này không hỗ trợ dark mode — quyết định thiết kế có chủ đích theo brand rule.
+ */
+@theme inline {
+  --color-viettel-red: #ee0033; /* CTA, tiêu đề nhấn mạnh, icon — không dùng làm nền > 30% */
+  --color-viettel-red-dark: #b30000; /* hover state */
+  --color-viettel-red-light: #ff2d2d; /* accent nhẹ — KHÔNG dùng cho text trên nền trắng (fail WCAG) */
+  --color-ink: #0a0a0a; /* text chính */
+  --color-ink-soft: #1a1a1a; /* text phụ đậm */
+  --color-gray-1: #4a4a4a; /* văn bản thân */
+  --color-gray-2: #7f7f7f; /* placeholder, label, metadata */
+  --color-gray-3: #cccccc; /* border, divider */
+  --color-surface: #f5f5f5; /* nền card, nền nhẹ */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+
+  --font-sans: var(--font-inter), Arial, Helvetica, sans-serif;
+  --font-data: var(--font-roboto), Arial, Helvetica, sans-serif;
+
+  --radius-card: 0.75rem;
+}
+
+body {
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+}
+
+/* Dropdown inline (trạng thái/ưu tiên) — bỏ viền, dựa vào nền màu để nhận diện.
+   Dùng class .select-inline trên <select> cần áp dụng. */
+.select-inline {
+  border: none;
+  outline: none;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 6px center;
+  padding-right: 22px;
+}
+
+.select-inline:focus {
+  box-shadow: 0 0 0 2px rgba(238, 0, 51, 0.2);
+  border-radius: 9999px;
+}
+
