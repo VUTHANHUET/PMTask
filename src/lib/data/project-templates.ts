@@ -136,26 +136,34 @@ export async function getProjectTemplateDetail(
     (a: any, b: any) => a.order_index - b.order_index,
   );
 
-  const phases: PhaseTemplateItem[] = rawPhases.map((ph: any) => {
+  // Deduplicate phases by name just in case
+  const seenPhaseNames = new Set<string>();
+  const phases: PhaseTemplateItem[] = [];
+
+  for (const ph of rawPhases) {
+    const trimmedName = ph.name?.trim() || "";
+    if (seenPhaseNames.has(trimmedName)) continue;
+    seenPhaseNames.add(trimmedName);
+
     const rawTasks = (ph.task_templates || []).sort(
       (a: any, b: any) => a.order_index - b.order_index,
     );
 
-    return {
+    phases.push({
       id: ph.id,
-      orderIndex: ph.order_index,
+      orderIndex: phases.length + 1,
       name: ph.name,
       description: ph.description,
-      tasks: rawTasks.map((t: any) => ({
+      tasks: rawTasks.map((t: any, tIdx: number) => ({
         id: t.id,
-        orderIndex: t.order_index,
+        orderIndex: tIdx + 1,
         title: t.title,
         description: t.description,
         defaultDepartment: t.default_department,
         requiresApproval: t.requires_approval,
       })),
-    };
-  });
+    });
+  }
 
   return {
     id: data.id,
