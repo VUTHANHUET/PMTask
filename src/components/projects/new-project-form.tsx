@@ -43,6 +43,25 @@ export function NewProjectForm({ templates = [] }: NewProjectFormProps) {
         </Link>
       </div>
 
+      {/* AI Fast Action */}
+      <div className="mb-5 flex items-center justify-between rounded-xl border border-viettel-red/20 bg-gradient-to-r from-red-50/70 to-rose-50/40 p-3.5 shadow-2xs">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-viettel-red text-white shadow-xs">
+            <Sparkles className="h-4 w-4" />
+          </div>
+          <div>
+            <p className="text-xs font-bold text-ink">Bạn có file Kế hoạch / Phụ lục công việc Word (.docx)?</p>
+            <p className="text-[11px] text-gray-1">AI có thể tự động bóc tách thành toàn bộ giai đoạn & đầu việc cho bạn.</p>
+          </div>
+        </div>
+        <Link href="/project-templates/new">
+          <Button type="button" variant="secondary" className="text-xs bg-white text-viettel-red border-viettel-red/30 font-semibold whitespace-nowrap">
+            <Sparkles className="h-3.5 w-3.5 mr-1" />
+            Tạo template từ File
+          </Button>
+        </Link>
+      </div>
+
       <form action={formAction} className="flex flex-col gap-4">
         {/* Project Name */}
         <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
