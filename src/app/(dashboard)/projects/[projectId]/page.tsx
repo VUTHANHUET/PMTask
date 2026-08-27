@@ -203,13 +203,6 @@ export default async function ProjectDetailPage({
               isProjectPm={isProjectPm}
               currentUserId={user.id}
               teammates={teammates}
-              onStatusChange={(taskId, st) => updateTaskStatusAction(taskId, project.id, st)}
-              onPriorityChange={(taskId, p) => updateTaskPriorityAction(taskId, project.id, p)}
-              onDepartmentChange={(taskId, d) => updateTaskDepartmentAction(taskId, project.id, d)}
-              onAssigneeChange={(taskId, aid) => assignTaskAction(taskId, project.id, aid)}
-              onDeadlineChange={(taskId, dl) => updateTaskDeadlineAction(taskId, project.id, dl)}
-              onDeleteTask={(taskId) => deleteTaskAction(taskId, project.id)}
-              onReorderTasks={(pId, orderedIds) => reorderPhaseTasksAction(pId, project.id, orderedIds)}
             />
 
             {canManage && (

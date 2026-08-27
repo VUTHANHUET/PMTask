@@ -6,7 +6,6 @@ import { GripVertical, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { ContactTooltip } from "@/components/tasks/contact-tooltip";
 import { AssigneeHoverPreview } from "@/components/ui/assignee-hover-preview";
-import { UserAvatar } from "@/components/ui/user-avatar";
 import { TaskStatusBadge, TASK_ROW_ACCENT } from "@/components/tasks/task-status-badge";
 import { TaskStatusSelect } from "@/components/tasks/task-status-select";
 import { TaskPriorityBadge } from "@/components/tasks/task-priority-badge";
@@ -15,6 +14,15 @@ import { TaskDeadlineSelect } from "@/components/tasks/task-deadline-select";
 import { TaskDepartmentSelect } from "@/components/tasks/task-department-select";
 import { TaskAssigneeSelect } from "@/components/tasks/task-assignee-select";
 import { canUpdateTaskStatus } from "@/lib/auth/permissions";
+import {
+  updateTaskStatusAction,
+  updateTaskPriorityAction,
+  updateTaskDepartmentAction,
+  updateTaskDeadlineAction,
+  assignTaskAction,
+  deleteTaskAction,
+  reorderPhaseTasksAction,
+} from "@/app/(dashboard)/projects/[projectId]/actions";
 import type { TaskRow } from "@/lib/data/projects";
 import type { Teammate } from "@/lib/data/projects";
 import type { Role } from "@/lib/constants/roles";
@@ -30,13 +38,6 @@ interface PhaseTaskTableProps {
   isProjectPm: boolean;
   currentUserId: string;
   teammates: Teammate[];
-  onStatusChange: (taskId: string, status: TaskStatus) => Promise<void> | void;
-  onPriorityChange: (taskId: string, priority: TaskPriority) => Promise<void> | void;
-  onDepartmentChange: (taskId: string, department: string | null) => Promise<void> | void;
-  onAssigneeChange: (taskId: string, assigneeId: string | null) => Promise<void> | void;
-  onDeadlineChange: (taskId: string, deadline: string | null) => Promise<void> | void;
-  onDeleteTask: (taskId: string) => Promise<void> | void;
-  onReorderTasks?: (phaseId: string, orderedTaskIds: string[]) => Promise<void> | void;
 }
 
 export function PhaseTaskTable({
@@ -48,13 +49,6 @@ export function PhaseTaskTable({
   isProjectPm,
   currentUserId,
   teammates,
-  onStatusChange,
-  onPriorityChange,
-  onDepartmentChange,
-  onAssigneeChange,
-  onDeadlineChange,
-  onDeleteTask,
-  onReorderTasks,
 }: PhaseTaskTableProps) {
   const [tasks, setTasks] = useState<TaskRow[]>(initialTasks);
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
@@ -114,11 +108,9 @@ export function PhaseTaskTable({
     setDragOverTaskId(null);
 
     const orderedIds = currentList.map((t) => t.id);
-    if (onReorderTasks) {
-      startTransition(() => {
-        void onReorderTasks(phaseId, orderedIds);
-      });
-    }
+    startTransition(() => {
+      void reorderPhaseTasksAction(phaseId, projectId, orderedIds);
+    });
   };
 
   const handleDragEnd = () => {
@@ -135,7 +127,11 @@ export function PhaseTaskTable({
       <table className="w-full text-left text-sm border-collapse">
         <thead>
           <tr className="border-b border-gray-3 text-xs font-semibold text-gray-2">
-            {canManage && <th className="w-8 py-2.5 pl-2 pr-1 text-center" title="Kéo thả để sắp xếp vị trí">#</th>}
+            {canManage && (
+              <th className="w-8 py-2.5 pl-2 pr-1 text-center" title="Kéo thả để sắp xếp vị trí">
+                #
+              </th>
+            )}
             <th className="min-w-[200px] py-2.5 pl-2 pr-3">Đầu việc</th>
             <th className="min-w-[140px] py-2.5 px-3 whitespace-nowrap">Đơn vị chủ trì</th>
             <th className="w-[145px] py-2.5 px-2 whitespace-nowrap">Người phụ trách</th>
@@ -146,7 +142,7 @@ export function PhaseTaskTable({
           </tr>
         </thead>
         <tbody className={cn(isPending && "opacity-80 transition-opacity")}>
-          {tasks.map((task, idx) => {
+          {tasks.map((task) => {
             const isAssignee = task.assigneeId === currentUserId;
             const canEditStatus = canUpdateTaskStatus(role, isProjectPm, isAssignee);
             const isDragging = draggedTaskId === task.id;
@@ -168,7 +164,7 @@ export function PhaseTaskTable({
                   isDragOver && "border-t-2 border-t-viettel-red bg-red-50/40",
                 )}
               >
-                {/* Drag Handle & Order */}
+                {/* Drag Handle */}
                 {canManage && (
                   <td className="py-2.5 pl-2 pr-1 text-center align-middle">
                     <div
@@ -197,7 +193,7 @@ export function PhaseTaskTable({
                   <TaskDepartmentSelect
                     department={task.department}
                     canEdit={canManage}
-                    onChange={(d) => onDepartmentChange(task.id, d)}
+                    onChange={(d) => updateTaskDepartmentAction(task.id, projectId, d)}
                   />
                 </td>
 
@@ -213,7 +209,7 @@ export function PhaseTaskTable({
                       <TaskAssigneeSelect
                         assigneeId={task.assigneeId}
                         teammates={teammates}
-                        onChange={(aid) => onAssigneeChange(task.id, aid)}
+                        onChange={(aid) => assignTaskAction(task.id, projectId, aid)}
                       />
                     ) : (
                       <span className="text-xs font-medium text-ink hover:text-viettel-red transition-colors cursor-pointer">
@@ -230,7 +226,7 @@ export function PhaseTaskTable({
                   {canManage ? (
                     <TaskDeadlineSelect
                       deadline={task.deadline}
-                      onChange={(dl) => onDeadlineChange(task.id, dl)}
+                      onChange={(dl) => updateTaskDeadlineAction(task.id, projectId, dl)}
                     />
                   ) : (
                     <span className="text-xs font-medium text-ink">
@@ -246,7 +242,7 @@ export function PhaseTaskTable({
                   {canManage ? (
                     <TaskPrioritySelect
                       priority={task.priority as TaskPriority}
-                      onChange={(p) => onPriorityChange(task.id, p)}
+                      onChange={(p) => updateTaskPriorityAction(task.id, projectId, p)}
                     />
                   ) : (
                     <TaskPriorityBadge priority={task.priority as TaskPriority} />
@@ -258,7 +254,7 @@ export function PhaseTaskTable({
                   {canEditStatus ? (
                     <TaskStatusSelect
                       status={task.effectiveStatus}
-                      onChange={(st) => onStatusChange(task.id, st)}
+                      onChange={(st) => updateTaskStatusAction(task.id, projectId, st)}
                     />
                   ) : (
                     <TaskStatusBadge status={task.effectiveStatus} />
@@ -272,7 +268,7 @@ export function PhaseTaskTable({
                       type="button"
                       onClick={() => {
                         if (confirm(`Xoá đầu việc "${task.title}"?`)) {
-                          void onDeleteTask(task.id);
+                          void deleteTaskAction(task.id, projectId);
                         }
                       }}
                       className="rounded p-1 text-gray-300 hover:bg-viettel-red/10 hover:text-viettel-red transition-colors"
