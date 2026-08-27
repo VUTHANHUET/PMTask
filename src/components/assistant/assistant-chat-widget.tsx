@@ -201,15 +201,63 @@ function ActionButton({ actionStr }: { actionStr: string }) {
 }
 
 /**
+ * Chuẩn hóa bảng Markdown: Khắc phục trường hợp AI nối các dòng bảng trên 1 dòng đơn hoặc quên header separator
+ */
+function normalizeMarkdownTables(text: string): string {
+  // 1. Tách các điểm nối giữa 2 dòng bảng '| |' hoặc '||' thành '|\n|'
+  let result = text
+    .replace(/\|\s*\|\s*/g, "|\n|")
+    .replace(/\|\|/g, "|\n|");
+
+  // 2. Tự động kiểm tra và chèn dòng phân cách header |---|---|... nếu bảng thiếu
+  const lines = result.split("\n");
+  const newLines: string[] = [];
+  let inTable = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    const isTableRow =
+      line.startsWith("|") && line.endsWith("|") && line.split("|").length >= 3;
+
+    if (isTableRow) {
+      if (!inTable) {
+        inTable = true;
+        newLines.push(line);
+
+        const nextLine = (lines[i + 1] || "").trim();
+        const nextIsSeparator =
+          nextLine.startsWith("|") && nextLine.includes("---");
+
+        if (!nextIsSeparator) {
+          const colCount = line.split("|").length - 2;
+          const sep = "|" + Array(colCount).fill("---").join("|") + "|";
+          newLines.push(sep);
+        }
+      } else {
+        newLines.push(line);
+      }
+    } else {
+      inTable = false;
+      newLines.push(lines[i]);
+    }
+  }
+
+  return newLines.join("\n");
+}
+
+/**
  * Message Content Renderer sử dụng ReactMarkdown + RemarkGFM để render hoàn hảo bảng biểu, headings, list, hr, blockquotes
  */
 function FormattedMessage({ content }: { content: string }) {
-  // 1. Gỡ bỏ dấu gạch đầu dòng / số thứ tự đứng ngay trước [ACTION:...]
-  let cleanedContent = content
+  // 1. Chuẩn hóa bảng biểu Markdown
+  let cleanedContent = normalizeMarkdownTables(content);
+
+  // 2. Gỡ bỏ dấu gạch đầu dòng / số thứ tự đứng ngay trước [ACTION:...]
+  cleanedContent = cleanedContent
     .replace(/(?:^|\n)\s*[-*+•]\s*(\[ACTION:[A-Z_]+.*?\])/g, "\n\n$1\n\n")
     .replace(/(?:^|\n)\s*\d+\.\s*(\[ACTION:[A-Z_]+.*?\])/g, "\n\n$1\n\n");
 
-  // 2. Gỡ bỏ các dòng chỉ chứa dấu gạch đầu dòng trống
+  // 3. Gỡ bỏ các dòng chỉ chứa dấu gạch đầu dòng trống
   cleanedContent = cleanedContent.replace(/(?:^|\n)\s*[-*+•]\s*(?=\n|$)/g, "\n");
 
   // Tách các khối Action Tags để render riêng

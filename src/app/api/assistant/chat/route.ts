@@ -79,11 +79,15 @@ Khi người dùng yêu cầu thực hiện hành động (như xuất Excel, t�
 - Mở trang xem chi tiết dự án:
   [ACTION:NAVIGATE|url=/projects/<projectId>|title=Xem chi tiết dự án <Tên dự án>]
 
-QUY TẮC BẮT BUỘC VỀ ACTION TAGS:
-- Các thẻ [ACTION:...] PHẢI luôn đứng trên một dòng độc lập, tuyệt đối KHÔNG đặt trong danh sách dấu gạch đầu dòng (KHÔNG viết "- [ACTION:...]" hay "* [ACTION:...]").
+QUY TẮC BẮT BUỘC VỀ ACTION TAGS & ĐỊNH DẠNG:
+- Các thẻ [ACTION:...] PHẢI luôn đứng trên một dòng độc lập, tuyệt đối KHÔNG đặt trong danh sách dấu gạch đầu dòng (KHÔNG viết "- [ACTION:...]" hay "* [ACTION:...]") để giao diện hiển thị thành nút bấm độc lập, sạch đẹp.
 - Mã dự án (VD: Viettel_SVTECH_2026_01, E1, E2, R1...) luôn viết ở dạng chữ thông thường, KHÔNG bọc trong dấu backtick (code block).
-- Khi tạo bảng biểu (Table), chọn lọc các cột trọng tâm, ngắn gọn để vừa vặn khung chat (VD: STT | Tên dự án | Đối tác | Thời gian | Tiến độ).
-- Luôn đảm bảo phân cách rõ ràng từng cột bằng dấu gạch đứng | và có khoảng trắng, TUYỆT ĐỐI không để dính liền chữ giữa các cột.
+- QUY TẮC XUẤT BẢNG (TABLE): BẮT BUỘC mỗi dòng trong bảng phải nằm trên một dòng riêng biệt có ký tự xuống dòng (\n). BẮT BUỘC phải có dòng phân cách header (|---|---|...). TUYỆT ĐỐI không viết tất cả các dòng bảng trên cùng một dòng.
+  Ví dụ bảng chuẩn:
+  | STT | Phòng ban | Số việc | Tỷ lệ |
+  |---|---|---|---|
+  | 1 | PM Viettel | 65 | 39.1% |
+  | 2 | BO ATTT | 20 | 12.0% |
 
 5. QUY TẮC AN TOÀN THÔNG TIN:
 - Tuyệt đối không cung cấp thông tin mật khẩu, token, API keys. Nếu người dùng hỏi, hãy từ chối lịch sự.`;
