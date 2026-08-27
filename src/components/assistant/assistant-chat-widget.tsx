@@ -204,12 +204,20 @@ function ActionButton({ actionStr }: { actionStr: string }) {
  * Message Content Renderer sử dụng ReactMarkdown + RemarkGFM để render hoàn hảo bảng biểu, headings, list, hr, blockquotes
  */
 function FormattedMessage({ content }: { content: string }) {
+  // 1. Gỡ bỏ dấu gạch đầu dòng / số thứ tự đứng ngay trước [ACTION:...]
+  let cleanedContent = content
+    .replace(/(?:^|\n)\s*[-*+•]\s*(\[ACTION:[A-Z_]+.*?\])/g, "\n\n$1\n\n")
+    .replace(/(?:^|\n)\s*\d+\.\s*(\[ACTION:[A-Z_]+.*?\])/g, "\n\n$1\n\n");
+
+  // 2. Gỡ bỏ các dòng chỉ chứa dấu gạch đầu dòng trống
+  cleanedContent = cleanedContent.replace(/(?:^|\n)\s*[-*+•]\s*(?=\n|$)/g, "\n");
+
   // Tách các khối Action Tags để render riêng
   const actionRegex = /\[ACTION:[A-Z_]+.*?\]/g;
-  const hasActions = actionRegex.test(content);
+  const hasActions = actionRegex.test(cleanedContent);
 
   if (!hasActions) {
-    return <MarkdownBody content={content} />;
+    return <MarkdownBody content={cleanedContent} />;
   }
 
   // Chia content thành text thông thường và Action tags
@@ -218,20 +226,26 @@ function FormattedMessage({ content }: { content: string }) {
   let match: RegExpExecArray | null;
   const regex = /\[ACTION:[A-Z_]+.*?\]/g;
 
-  while ((match = regex.exec(content)) !== null) {
+  while ((match = regex.exec(cleanedContent)) !== null) {
     if (match.index > lastIndex) {
-      segments.push({ type: "text", value: content.substring(lastIndex, match.index) });
+      const textChunk = cleanedContent.substring(lastIndex, match.index).trim();
+      if (textChunk) {
+        segments.push({ type: "text", value: textChunk });
+      }
     }
     segments.push({ type: "action", value: match[0] });
     lastIndex = regex.lastIndex;
   }
 
-  if (lastIndex < content.length) {
-    segments.push({ type: "text", value: content.substring(lastIndex) });
+  if (lastIndex < cleanedContent.length) {
+    const textChunk = cleanedContent.substring(lastIndex).trim();
+    if (textChunk) {
+      segments.push({ type: "text", value: textChunk });
+    }
   }
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1.5">
       {segments.map((seg, idx) =>
         seg.type === "action" ? (
           <ActionButton key={idx} actionStr={seg.value} />
@@ -270,9 +284,10 @@ function MarkdownBody({ content }: { content: string }) {
           ol: ({ node, ...props }) => (
             <ol className="my-1.5 pl-4 list-decimal space-y-0.5" {...props} />
           ),
-          li: ({ node, ...props }) => (
-            <li className="leading-normal pl-0.5" {...props} />
-          ),
+          li: ({ node, children, ...props }) => {
+            if (!children || (typeof children === "string" && !children.trim())) return null;
+            return <li className="leading-normal pl-0.5" {...props}>{children}</li>;
+          },
           blockquote: ({ node, ...props }) => (
             <blockquote className="my-2 border-l-2 border-viettel-red bg-surface/80 px-2.5 py-1 text-gray-1 italic rounded-r" {...props} />
           ),
