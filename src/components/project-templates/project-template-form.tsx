@@ -15,6 +15,7 @@ import {
   FileText,
   Loader2,
   AlertCircle,
+  FileSpreadsheet,
 } from "lucide-react";
 import { Button, Card } from "@/components/ui";
 import { DEPARTMENTS } from "@/lib/constants/departments";
@@ -71,13 +72,13 @@ export function ProjectTemplateForm({
     }
     return [
       {
-        name: "Giai đoạn 1: Chuẩn bị",
+        name: "Giai đoạn 1: Chuẩn bị điều kiện đảm bảo",
         description: "Khảo sát và chuẩn bị điều kiện đảm bảo",
         tasks: [
           {
-            title: "Kickoff dự án",
+            title: "Kickoff với đối tác (phạm vi, tiến độ, vai trò)",
             description: "",
-            defaultDepartment: "PM Viettel",
+            defaultDepartment: "Đối tác",
             requiresApproval: false,
           },
         ],
@@ -85,28 +86,33 @@ export function ProjectTemplateForm({
     ];
   });
 
-  // State xử lý AI Upload
-  const [isAiLoading, setIsAiLoading] = useState(false);
-  const [aiError, setAiError] = useState<string | null>(null);
-  const [aiSuccessMessage, setAiSuccessMessage] = useState<string | null>(null);
+  // State xử lý File Upload & AI Generation
+  const [isParsing, setIsParsing] = useState(false);
+  const [parseError, setParseError] = useState<string | null>(null);
+  const [parseSuccessMessage, setParseSuccessMessage] = useState<string | null>(null);
+  const [fileName, setFileName] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const applyGeneratedTemplate = (generated: {
-    name: string;
-    description: string;
-    phases: Array<{
+  const applyGeneratedTemplate = (
+    generated: {
       name: string;
-      description?: string;
-      tasks: Array<{
-        title: string;
+      description: string;
+      phases: Array<{
+        name: string;
         description?: string;
-        defaultDepartment?: string;
-        requiresApproval?: boolean;
+        tasks: Array<{
+          title: string;
+          description?: string;
+          defaultDepartment?: string;
+          requiresApproval?: boolean;
+        }>;
       }>;
-    }>;
-  }) => {
+    },
+    sourceFileName?: string,
+  ) => {
     if (generated.name) setName(generated.name);
     if (generated.description) setDescription(generated.description);
+    if (sourceFileName) setFileName(sourceFileName);
 
     const formattedPhases: FormPhase[] = generated.phases.map((p) => ({
       name: p.name,
@@ -122,8 +128,8 @@ export function ProjectTemplateForm({
     setPhases(formattedPhases);
 
     const totalTasks = formattedPhases.reduce((acc, p) => acc + p.tasks.length, 0);
-    setAiSuccessMessage(
-      `Đã phân tích thành công ${formattedPhases.length} giai đoạn và ${totalTasks} đầu việc từ file!`,
+    setParseSuccessMessage(
+      `Đã bóc tách thành công ${formattedPhases.length} giai đoạn và ${totalTasks} đầu việc vào form!`,
     );
   };
 
@@ -131,9 +137,9 @@ export function ProjectTemplateForm({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    setIsAiLoading(true);
-    setAiError(null);
-    setAiSuccessMessage(null);
+    setIsParsing(true);
+    setParseError(null);
+    setParseSuccessMessage(null);
 
     const formData = new FormData();
     formData.append("file", file);
@@ -141,34 +147,34 @@ export function ProjectTemplateForm({
     try {
       const res = await parseProjectTemplateFromFileAction(formData);
       if (res.error) {
-        setAiError(res.error);
+        setParseError(res.error);
       } else if (res.data) {
-        applyGeneratedTemplate(res.data);
+        applyGeneratedTemplate(res.data, file.name);
       }
     } catch (err: any) {
-      setAiError(err?.message || "Lỗi xử lý file");
+      setParseError(err?.message || "Lỗi xử lý file");
     } finally {
-      setIsAiLoading(false);
+      setIsParsing(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
 
   const handleLoadSamplePl2 = async () => {
-    setIsAiLoading(true);
-    setAiError(null);
-    setAiSuccessMessage(null);
+    setIsParsing(true);
+    setParseError(null);
+    setParseSuccessMessage(null);
 
     try {
       const res = await loadSamplePl2TemplateAction();
       if (res.error) {
-        setAiError(res.error);
+        setParseError(res.error);
       } else if (res.data) {
-        applyGeneratedTemplate(res.data);
+        applyGeneratedTemplate(res.data, "PL II_Noi dung cong viec trien khai du an.docx");
       }
     } catch (err: any) {
-      setAiError(err?.message || "Lỗi nạp file mẫu");
+      setParseError(err?.message || "Lỗi nạp file mẫu");
     } finally {
-      setIsAiLoading(false);
+      setIsParsing(false);
     }
   };
 
@@ -255,24 +261,26 @@ export function ProjectTemplateForm({
         </div>
       </div>
 
-      {/* AI File Import Banner */}
-      <div className="mb-6 rounded-xl border border-viettel-red/20 bg-gradient-to-r from-red-50/70 via-rose-50/40 to-amber-50/50 p-4 shadow-2xs">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-viettel-red text-white shadow-xs">
-              <Sparkles className="h-5 w-5" />
+      {/* File Upload / Auto-generate Section inside Form */}
+      <div className="mb-6 rounded-xl border border-gray-3 bg-surface/50 p-4">
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-bold text-ink">
+              <FileSpreadsheet className="h-4 w-4 text-viettel-red" />
+              <span>Tạo nhanh từ File Kế hoạch / Phụ lục công việc (.docx)</span>
             </div>
-            <div>
-              <h3 className="text-sm font-bold text-ink">
-                Tự động tạo mẫu quy trình bằng AI từ File
-              </h3>
-              <p className="text-xs text-gray-1">
-                Tải lên file Word (.docx) chứa kế hoạch / bảng phụ lục công việc để AI tự động phân tích giai đoạn và đầu việc.
-              </p>
-            </div>
+            {fileName && (
+              <span className="rounded bg-gray-3/70 px-2 py-0.5 text-[11px] font-medium text-gray-1">
+                File: {fileName}
+              </span>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <p className="text-xs text-gray-1">
+            Hỗ trợ tải lên file Word bảng kế hoạch chi tiết công việc (theo mẫu chuẩn như file <code>PL II_Noi dung cong viec trien khai du an.docx</code>). Hệ thống sẽ tự động bóc tách các Giai đoạn (I, II, III...) và Đầu việc vào form bên dưới.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <input
               ref={fileInputRef}
               type="file"
@@ -285,54 +293,54 @@ export function ProjectTemplateForm({
               type="button"
               variant="secondary"
               onClick={() => fileInputRef.current?.click()}
-              disabled={isAiLoading}
-              className="text-xs bg-white hover:bg-surface border-viettel-red/30 text-viettel-red font-semibold"
+              disabled={isParsing}
+              className="text-xs bg-white hover:bg-surface border-gray-3 text-ink font-semibold"
             >
-              {isAiLoading ? (
+              {isParsing ? (
                 <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
               ) : (
-                <UploadCloud className="h-3.5 w-3.5 mr-1.5" />
+                <UploadCloud className="h-3.5 w-3.5 mr-1.5 text-viettel-red" />
               )}
               <span>Tải file Word (.docx)</span>
             </Button>
 
             <Button
               type="button"
-              variant="primary"
+              variant="secondary"
               onClick={handleLoadSamplePl2}
-              disabled={isAiLoading}
-              className="text-xs shadow-xs"
+              disabled={isParsing}
+              className="text-xs bg-white hover:bg-surface border-viettel-red/30 text-viettel-red font-semibold"
             >
-              {isAiLoading ? (
+              {isParsing ? (
                 <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
               ) : (
                 <FileText className="h-3.5 w-3.5 mr-1.5" />
               )}
-              <span>Dùng mẫu Phụ lục II Viettel</span>
+              <span>Dùng file mẫu Phụ lục II có sẵn</span>
             </Button>
           </div>
+
+          {isParsing && (
+            <div className="mt-1 flex items-center gap-2 rounded-lg bg-white p-2.5 text-xs text-viettel-red font-semibold animate-pulse border border-viettel-red/20 shadow-2xs">
+              <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+              <span>Đang đọc cấu trúc bảng và tự động bóc tách các giai đoạn & đầu việc...</span>
+            </div>
+          )}
+
+          {parseError && (
+            <div className="mt-1 flex items-center gap-2 rounded-lg bg-red-50 p-2.5 text-xs text-red-700 border border-red-200">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{parseError}</span>
+            </div>
+          )}
+
+          {parseSuccessMessage && (
+            <div className="mt-1 flex items-center gap-2 rounded-lg bg-emerald-50 p-2.5 text-xs text-emerald-800 border border-emerald-200">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <span>{parseSuccessMessage}</span>
+            </div>
+          )}
         </div>
-
-        {isAiLoading && (
-          <div className="mt-3 flex items-center gap-2 rounded-lg bg-white/80 p-2.5 text-xs text-viettel-red font-medium animate-pulse border border-viettel-red/20">
-            <Loader2 className="h-4 w-4 animate-spin shrink-0" />
-            <span>Trợ lý AI đang đọc cấu trúc tài liệu và tự động phân bổ giai đoạn, đầu việc...</span>
-          </div>
-        )}
-
-        {aiError && (
-          <div className="mt-3 flex items-center gap-2 rounded-lg bg-red-50 p-2.5 text-xs text-red-700 border border-red-200">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{aiError}</span>
-          </div>
-        )}
-
-        {aiSuccessMessage && (
-          <div className="mt-3 flex items-center gap-2 rounded-lg bg-emerald-50 p-2.5 text-xs text-emerald-800 border border-emerald-200">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-            <span>{aiSuccessMessage}</span>
-          </div>
-        )}
       </div>
 
       <form action={formAction} className="flex flex-col gap-6">
@@ -530,7 +538,7 @@ export function ProjectTemplateForm({
         )}
 
         <div className="flex items-center gap-3 border-t border-gray-3 pt-4">
-          <Button type="submit" disabled={pending || isAiLoading}>
+          <Button type="submit" disabled={pending || isParsing}>
             {pending ? "Đang lưu..." : "Lưu mẫu quy trình"}
           </Button>
           <Link

@@ -12,8 +12,7 @@ import {
   type CreateProjectTemplateInput,
 } from "@/lib/data/project-templates";
 import {
-  extractTextFromFileBuffer,
-  generateProjectTemplateWithAi,
+  parseTemplateFile,
   type GeneratedProjectTemplate,
 } from "@/lib/ai/generate-project-template";
 
@@ -141,7 +140,7 @@ export async function deleteProjectTemplateAction(templateId: string) {
 }
 
 /**
- * Server action upload file văn bản kế hoạch (Word/Text) và dùng AI trích xuất cấu trúc Template
+ * Server action upload file văn bản kế hoạch (Word/Text) và trích xuất cấu trúc Template
  */
 export async function parseProjectTemplateFromFileAction(
   formData: FormData,
@@ -160,25 +159,20 @@ export async function parseProjectTemplateFromFileAction(
     return { error: "Vui lòng chọn một file Word (.docx) hoặc Text (.txt)." };
   }
 
-  if (file.size > 10 * 1024 * 1024) {
-    return { error: "Dung lượng file tối đa 10MB." };
+  if (file.size > 15 * 1024 * 1024) {
+    return { error: "Dung lượng file tối đa 15MB." };
   }
 
   try {
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
-    const rawText = await extractTextFromFileBuffer(buffer, file.name);
+    const result = await parseTemplateFile(buffer, file.name);
 
-    if (!rawText || rawText.trim().length === 0) {
-      return { error: "Không thể đọc nội dung văn bản từ file." };
+    if ("error" in result) {
+      return { error: result.error };
     }
 
-    const aiResult = await generateProjectTemplateWithAi(rawText);
-    if ("error" in aiResult) {
-      return { error: aiResult.error };
-    }
-
-    return { data: aiResult };
+    return { data: result };
   } catch (err: any) {
     return { error: `Lỗi xử lý file: ${err?.message || String(err)}` };
   }
@@ -211,17 +205,16 @@ export async function loadSamplePl2TemplateAction(): Promise<{
 
   try {
     const buffer = fs.readFileSync(filePath);
-    const rawText = await extractTextFromFileBuffer(
+    const result = await parseTemplateFile(
       buffer,
       "PL II_Noi dung cong viec trien khai du an.docx",
     );
 
-    const aiResult = await generateProjectTemplateWithAi(rawText);
-    if ("error" in aiResult) {
-      return { error: aiResult.error };
+    if ("error" in result) {
+      return { error: result.error };
     }
 
-    return { data: aiResult };
+    return { data: result };
   } catch (err: any) {
     return { error: `Lỗi phân tích file mẫu: ${err?.message || String(err)}` };
   }
