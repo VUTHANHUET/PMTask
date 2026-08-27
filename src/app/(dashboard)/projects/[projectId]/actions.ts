@@ -191,8 +191,57 @@ export async function addTaskAction(
   return { error: null };
 }
 
+import { setProjectMemberRole, getProjectSubPmIds } from "@/lib/data/projects";
+
+export async function updateProjectMemberRoleAction(
+  projectId: string,
+  memberUserId: string,
+  newRole: "sub_pm" | "member",
+): Promise<{ error: string | null }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Chưa đăng nhập." };
+
+  const [{ data: profile }, { data: project }] = await Promise.all([
+    supabase.from("profiles").select("role").eq("id", user.id).single(),
+    supabase.from("projects").select("pm_id").eq("id", projectId).single(),
+  ]);
+
+  const isAdmin = profile?.role === "admin";
+  const isProjectPm = project?.pm_id === user.id;
+
+  if (!isAdmin && !isProjectPm) {
+    return { error: "Chỉ Quản lý dự án (PM) hoặc Quản trị viên mới có quyền gán Sub-PM." };
+  }
+
+  const { error } = await setProjectMemberRole(supabase, projectId, memberUserId, newRole);
+  if (error) return { error };
+
+  revalidatePath(`/projects/${projectId}`);
+  return { error: null };
+}
+
 export async function deleteTaskAction(taskId: string, projectId: string) {
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const [{ data: profile }, { data: project }] = await Promise.all([
+    supabase.from("profiles").select("role").eq("id", user.id).single(),
+    supabase.from("projects").select("pm_id").eq("id", projectId).single(),
+  ]);
+
+  const isAdmin = profile?.role === "admin";
+  const isProjectPm = project?.pm_id === user.id;
+
+  if (!isAdmin && !isProjectPm) {
+    throw new Error("Phó PM (Sub-PM) và thành viên không có quyền xoá đầu việc.");
+  }
+
   await deleteTask(supabase, taskId);
   revalidatePath(`/projects/${projectId}`);
   revalidatePath("/my-tasks");
@@ -210,6 +259,23 @@ export async function reorderPhaseTasksAction(
 
 export async function deleteProjectAction(projectId: string) {
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const [{ data: profile }, { data: project }] = await Promise.all([
+    supabase.from("profiles").select("role").eq("id", user.id).single(),
+    supabase.from("projects").select("pm_id").eq("id", projectId).single(),
+  ]);
+
+  const isAdmin = profile?.role === "admin";
+  const isProjectPm = project?.pm_id === user.id;
+
+  if (!isAdmin && !isProjectPm) {
+    throw new Error("Phó PM (Sub-PM) và thành viên không có quyền xoá dự án.");
+  }
+
   await deleteProject(supabase, projectId);
   revalidatePath("/projects");
   redirect("/projects");

@@ -1,43 +1,29 @@
 import Link from "next/link";
-import { FolderKanban, Table2, LayoutGrid, Trash2 } from "lucide-react";
+import { FolderKanban, Table2, LayoutGrid } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getProjectDetail, listProjectTeammates } from "@/lib/data/projects";
+import { getProjectDetail, listProjectTeammates, getProjectSubPmIds } from "@/lib/data/projects";
 import { canManageProject, canUpdateTaskStatus } from "@/lib/auth/permissions";
 import { cn } from "@/lib/utils/cn";
 import { getPhaseIcon } from "@/lib/utils/phase-icon";
 import { Card, SectionHeader, ConfirmDeleteButton } from "@/components/ui";
-import { AssigneeHoverPreview } from "@/components/ui/assignee-hover-preview";
 import { ProgressBar } from "@/components/projects/progress-bar";
 import { AddMemberForm } from "@/components/projects/add-member-form";
 import { MemberWorkloadList } from "@/components/projects/member-workload-list";
 import { AddTaskForm } from "@/components/projects/add-task-form";
 import { computeMemberWorkloads } from "@/lib/utils/workload";
-import { TaskStatusBadge, TASK_ROW_ACCENT } from "@/components/tasks/task-status-badge";
-import { TaskStatusSelect } from "@/components/tasks/task-status-select";
-import { TaskAssigneeSelect } from "@/components/tasks/task-assignee-select";
-import { ContactTooltip } from "@/components/tasks/contact-tooltip";
 import { GanttChart } from "@/components/tasks/gantt-chart";
 import { KanbanBoard } from "@/components/tasks/kanban-board";
 import { ExportExcelButton } from "@/components/projects/export-excel-button";
-import { TaskPriorityBadge } from "@/components/tasks/task-priority-badge";
 import { PhaseTaskTable } from "@/components/tasks/phase-task-table";
 import {
   updateTaskStatusAction,
-  updateTaskPriorityAction,
-  updateTaskDepartmentAction,
-  updateTaskScheduleAction,
-  updateTaskDeadlineAction,
-  assignTaskAction,
   addMemberAction,
   searchMembersAction,
   addTaskAction,
-  deleteTaskAction,
-  reorderPhaseTasksAction,
   deleteProjectAction,
 } from "./actions";
 import type { Role } from "@/lib/constants/roles";
-import type { TaskPriority } from "@/lib/constants/task-priority";
 
 export default async function ProjectDetailPage({
   params,
@@ -56,17 +42,28 @@ export default async function ProjectDetailPage({
 
   if (!user) redirect("/login");
 
-  const [project, { data: profile }, teammates] = await Promise.all([
+  const [project, { data: profile }, teammates, subPmIds] = await Promise.all([
     getProjectDetail(supabase, projectId),
     supabase.from("profiles").select("role").eq("id", user.id).single(),
     listProjectTeammates(supabase, projectId),
+    getProjectSubPmIds(supabase, projectId),
   ]);
 
   if (!project) notFound();
 
   const role = (profile?.role ?? "member") as Role;
-  const isProjectPm = role === "pm" && project.pmId === user.id;
-  const canManage = canManageProject(role, isProjectPm);
+  const isMainPm = project.pmId === user.id;
+  const isSystemAdmin = role === "admin";
+  const isSubPm = subPmIds.includes(user.id);
+
+  // Phân quyền:
+  // - canManageRoles: Chỉ Admin hoặc Trưởng DA (PM chính) mới có quyền gán Sub-PM
+  // - canDeleteProject & canDeleteTasks: Chỉ Admin hoặc PM chính (Sub-PM không có quyền xoá)
+  // - canManage: Admin, PM chính hoặc Sub-PM (được gán việc, thêm việc, sửa hạn, kéo thả sắp xếp)
+  const canManageRoles = isSystemAdmin || (role === "pm" && isMainPm);
+  const canDeleteProject = isSystemAdmin || (role === "pm" && isMainPm);
+  const canDeleteTasks = isSystemAdmin || (role === "pm" && isMainPm);
+  const canManage = canManageProject(role, isMainPm) || isSubPm;
 
   const allTasks = project.phases.flatMap((p) => p.tasks);
   const totalTasks = allTasks.length;
@@ -95,7 +92,7 @@ export default async function ProjectDetailPage({
       status: task.status,
       effectiveStatus: task.effectiveStatus,
       contacts: task.contacts,
-      canEdit: canUpdateTaskStatus(role, isProjectPm, task.assigneeId === user.id),
+      canEdit: canUpdateTaskStatus(role, isMainPm, task.assigneeId === user.id) || isSubPm,
     })),
   );
 
@@ -131,7 +128,7 @@ export default async function ProjectDetailPage({
                   Kanban
                 </Link>
               </div>
-              {canManage && (
+              {canDeleteProject && (
                 <ConfirmDeleteButton
                   label="Xoá dự án"
                   confirmMessage={`Xoá toàn bộ dự án "${project.name}" cùng mọi giai đoạn/task/bình luận bên trong? Không thể hoàn tác.`}
@@ -156,7 +153,12 @@ export default async function ProjectDetailPage({
         )}
 
         <div className="mt-4 border-t border-gray-3/60 pt-4">
-          <MemberWorkloadList members={memberWorkloads} />
+          <MemberWorkloadList
+            members={memberWorkloads}
+            projectId={project.id}
+            projectPmId={project.pmId}
+            canManageRoles={canManageRoles}
+          />
         </div>
       </Card>
 
@@ -199,8 +201,9 @@ export default async function ProjectDetailPage({
               projectId={project.id}
               tasks={phase.tasks}
               canManage={canManage}
+              canDeleteTasks={canDeleteTasks}
               role={role}
-              isProjectPm={isProjectPm}
+              isProjectPm={isMainPm}
               currentUserId={user.id}
               teammates={teammates}
             />

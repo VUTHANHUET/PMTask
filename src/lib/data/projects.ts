@@ -346,24 +346,85 @@ export interface Teammate {
   department: string | null;
   avatarUrl?: string | null;
   role?: string | null;
+  projectRole?: "pm" | "sub_pm" | "member";
+}
+
+/** Lấy danh sách user IDs giữ vai trò Sub-PM trong dự án */
+export async function getProjectSubPmIds(
+  supabase: SupabaseClient,
+  projectId: string,
+): Promise<string[]> {
+  const { data } = await supabase
+    .from("app_settings")
+    .select("value")
+    .eq("key", `project_sub_pms:${projectId}`)
+    .maybeSingle();
+
+  if (!data?.value) return [];
+  try {
+    const parsed = JSON.parse(data.value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Cập nhật role của thành viên trong dự án ('sub_pm' | 'member') */
+export async function setProjectMemberRole(
+  supabase: SupabaseClient,
+  projectId: string,
+  userId: string,
+  role: "sub_pm" | "member",
+): Promise<{ error: string | null }> {
+  const currentSubPmIds = await getProjectSubPmIds(supabase, projectId);
+  let updatedSubPmIds: string[];
+
+  if (role === "sub_pm") {
+    updatedSubPmIds = Array.from(new Set([...currentSubPmIds, userId]));
+  } else {
+    updatedSubPmIds = currentSubPmIds.filter((id) => id !== userId);
+  }
+
+  const { error } = await supabase.from("app_settings").upsert({
+    key: `project_sub_pms:${projectId}`,
+    value: JSON.stringify(updatedSubPmIds),
+  });
+
+  return { error: error?.message ?? null };
 }
 
 export async function listProjectTeammates(
   supabase: SupabaseClient,
   projectId: string,
 ): Promise<Teammate[]> {
-  const { data } = await supabase.rpc("list_project_teammates", {
-    p_project_id: projectId,
-  });
+  const [{ data }, { data: project }, subPmIds] = await Promise.all([
+    supabase.rpc("list_project_teammates", {
+      p_project_id: projectId,
+    }),
+    supabase.from("projects").select("pm_id").eq("id", projectId).single(),
+    getProjectSubPmIds(supabase, projectId),
+  ]);
+
+  const pmId = project?.pm_id;
 
   return (data ?? []).map(
-    (t: { id: string; full_name: string | null; department: string | null; avatar_url: string | null; role: string | null }) => ({
-      id: t.id,
-      fullName: t.full_name,
-      department: t.department,
-      avatarUrl: t.avatar_url,
-      role: t.role,
-    }),
+    (t: { id: string; full_name: string | null; department: string | null; avatar_url: string | null; role: string | null }) => {
+      let projectRole: "pm" | "sub_pm" | "member" = "member";
+      if (t.id === pmId) {
+        projectRole = "pm";
+      } else if (subPmIds.includes(t.id)) {
+        projectRole = "sub_pm";
+      }
+
+      return {
+        id: t.id,
+        fullName: t.full_name,
+        department: t.department,
+        avatarUrl: t.avatar_url,
+        role: t.role,
+        projectRole,
+      };
+    },
   );
 }
 

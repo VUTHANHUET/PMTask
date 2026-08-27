@@ -34,6 +34,7 @@ interface PhaseTaskTableProps {
   projectId: string;
   tasks: TaskRow[];
   canManage: boolean;
+  canDeleteTasks?: boolean;
   role: Role;
   isProjectPm: boolean;
   currentUserId: string;
@@ -45,6 +46,7 @@ export function PhaseTaskTable({
   projectId,
   tasks: initialTasks,
   canManage,
+  canDeleteTasks = false,
   role,
   isProjectPm,
   currentUserId,
@@ -138,7 +140,7 @@ export function PhaseTaskTable({
             <th className="w-[130px] py-2.5 px-2 whitespace-nowrap">Hạn</th>
             <th className="w-[115px] py-2.5 px-2 whitespace-nowrap">Ưu tiên</th>
             <th className="w-[135px] py-2.5 px-2 whitespace-nowrap">Trạng thái</th>
-            {canManage && <th className="w-10 py-2.5 pr-3" />}
+            {canDeleteTasks && <th className="w-10 py-2.5 pr-3" />}
           </tr>
         </thead>
         <tbody className={cn(isPending && "opacity-80 transition-opacity")}>
@@ -261,8 +263,8 @@ export function PhaseTaskTable({
                   )}
                 </td>
 
-                {/* Delete Action */}
-                {canManage && (
+                {/* Delete Action (chỉ Admin và PM chính) */}
+                {canDeleteTasks && (
                   <td className="py-2.5 pr-3 text-right">
                     <button
                       type="button"
@@ -272,7 +274,7 @@ export function PhaseTaskTable({
                         }
                       }}
                       className="rounded p-1 text-gray-300 hover:bg-viettel-red/10 hover:text-viettel-red transition-colors"
-                      title="Xoá đầu việc"
+                      title="Xoá đầu việc (Chỉ Admin và PM chính)"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>

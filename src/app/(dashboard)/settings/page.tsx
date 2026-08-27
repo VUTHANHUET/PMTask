@@ -13,6 +13,9 @@ const AI_PROVIDERS = [
   { key: "openai_api_key" as const, label: "OpenAI", description: "Lấy key tại platform.openai.com/api-keys" },
 ];
 
+import { listAllUsers } from "@/lib/data/users";
+import { UserManagementCard } from "@/components/settings/user-management-card";
+
 export default async function SettingsPage() {
   const supabase = await createClient();
   const {
@@ -29,18 +32,30 @@ export default async function SettingsPage() {
   const role = (profile?.role ?? "member") as Role;
   if (!canAccessSettings(role)) redirect("/");
 
-  const settings = await listSettings(supabase);
+  const [settings, allUsers] = await Promise.all([
+    listSettings(supabase),
+    listAllUsers(supabase),
+  ]);
+
   const settingsMap = new Map(settings.map((s) => [s.key, s.value]));
+  const isAdmin = role === "admin";
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-6">
-      <h1 className="text-xl font-bold text-ink">Cài đặt</h1>
+    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+      <h1 className="text-xl font-bold text-ink">Cài đặt & Quản trị hệ thống</h1>
+
+      {/* Quản lý người dùng & Phân quyền */}
+      <UserManagementCard
+        users={allUsers}
+        currentUserId={user.id}
+        isAdminCaller={isAdmin}
+      />
 
       <Card>
         <SectionHeader
           icon={Sparkles}
           title="Tích hợp AI"
-          subtitle="Cấu hình API key để sử dụng tính năng tạo văn bản tự động"
+          subtitle="Cấu hình API key để sử dụng tính năng tạo văn bản tự động & Trợ lý AI"
         />
 
         <div className="flex flex-col gap-4">

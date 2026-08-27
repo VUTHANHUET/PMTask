@@ -2,19 +2,39 @@ import { Users2 } from "lucide-react";
 import { TASK_STATUS_LABELS, TASK_STATUSES } from "@/lib/constants/task-status";
 import { TASK_STATUS_BADGE_CLASS } from "@/components/tasks/task-status-badge";
 import { UserAvatar } from "@/components/ui/user-avatar";
+import { ProjectMemberRoleSelect } from "./project-member-role-select";
 import { cn } from "@/lib/utils/cn";
 import type { MemberWorkload } from "@/lib/utils/workload";
 
-export function MemberWorkloadList({ members }: { members: MemberWorkload[] }) {
+interface MemberWorkloadListProps {
+  members: MemberWorkload[];
+  projectId?: string;
+  projectPmId?: string;
+  canManageRoles?: boolean;
+}
+
+export function MemberWorkloadList({
+  members,
+  projectId,
+  projectPmId,
+  canManageRoles = false,
+}: MemberWorkloadListProps) {
   if (members.length === 0) {
     return <p className="text-sm text-gray-2">Chưa có thành viên nào trong dự án.</p>;
   }
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-gray-2">
-        <Users2 className="h-3.5 w-3.5" />
-        Thành viên & khối lượng công việc
+      <div className="mb-1 flex items-center justify-between text-xs font-medium text-gray-2">
+        <div className="flex items-center gap-1.5">
+          <Users2 className="h-3.5 w-3.5" />
+          Thành viên & Phân quyền điều hành dự án
+        </div>
+        {canManageRoles && (
+          <span className="text-[11px] text-purple-700 font-medium">
+            💡 Trưởng DA (PM) có thể chỉ định Phó PM (Sub-PM) để hỗ trợ điều hành & gán việc
+          </span>
+        )}
       </div>
       <ul className="flex flex-col gap-2">
         {members.map((member) => (
@@ -29,12 +49,21 @@ export function MemberWorkloadList({ members }: { members: MemberWorkload[] }) {
                 size="sm"
                 className="shadow-2xs ring-1 ring-gray-3"
               />
-              <div>
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium text-ink">
                   {member.fullName ?? "(chưa đặt tên)"}
                 </span>
                 {member.department && (
-                  <span className="ml-2 text-xs text-gray-2">{member.department}</span>
+                  <span className="text-xs text-gray-2">({member.department})</span>
+                )}
+                {projectId && (
+                  <ProjectMemberRoleSelect
+                    projectId={projectId}
+                    memberUserId={member.id}
+                    currentRole={member.projectRole || (member.id === projectPmId ? "pm" : "member")}
+                    isMainPm={member.id === projectPmId}
+                    canManageRoles={canManageRoles}
+                  />
                 )}
               </div>
             </div>

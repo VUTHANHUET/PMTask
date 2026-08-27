@@ -8,6 +8,7 @@ export interface MemberWorkload {
   department: string | null;
   avatarUrl?: string | null;
   role?: string | null;
+  projectRole?: "pm" | "sub_pm" | "member";
   total: number;
   counts: WorkloadCounts;
 }
@@ -26,6 +27,7 @@ export function computeMemberWorkloads(
     department: string | null;
     avatarUrl?: string | null;
     role?: string | null;
+    projectRole?: "pm" | "sub_pm" | "member";
   }[],
   tasks: { assigneeId: string | null; effectiveStatus: TaskStatus }[],
 ): MemberWorkload[] {
@@ -47,6 +49,7 @@ export function computeMemberWorkloads(
       department: t.department,
       avatarUrl: t.avatarUrl,
       role: t.role,
+      projectRole: t.projectRole,
       total,
       counts,
     };

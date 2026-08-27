@@ -30,3 +30,35 @@ export async function deleteApiKeyAction(key: SettingKey) {
   await deleteSetting(supabase, key);
   revalidatePath("/settings");
 }
+
+import { updateUserRole } from "@/lib/data/users";
+import type { Role } from "@/lib/constants/roles";
+
+export async function updateUserRoleAction(
+  targetUserId: string,
+  newRole: Role,
+): Promise<{ error: string | null }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Chưa đăng nhập." };
+
+  const { data: callerProfile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .single();
+
+  if (callerProfile?.role !== "admin") {
+    return { error: "Chỉ Quản trị viên hệ thống (Admin) mới có quyền phân quyền người dùng." };
+  }
+
+  const { error } = await updateUserRole(supabase, targetUserId, newRole);
+  if (error) return { error };
+
+  revalidatePath("/settings");
+  revalidatePath("/profile");
+  revalidatePath("/projects");
+  return { error: null };
+}

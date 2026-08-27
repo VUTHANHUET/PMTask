@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getTaskDetail, listSubtasks } from "@/lib/data/tasks";
 import { listComments } from "@/lib/data/comments";
 import { listAttachments } from "@/lib/data/attachments";
-import { listProjectTeammates } from "@/lib/data/projects";
+import { listProjectTeammates, getProjectSubPmIds } from "@/lib/data/projects";
 import { listDocumentTemplates } from "@/lib/data/document-templates";
 import {
   canManageProject,
@@ -56,11 +56,12 @@ export default async function TaskDetailPage({
 
   if (!user) redirect("/login");
 
-  const [task, { data: profile }, teammates, comments] = await Promise.all([
+  const [task, { data: profile }, teammates, comments, subPmIds] = await Promise.all([
     getTaskDetail(supabase, taskId),
     supabase.from("profiles").select("role").eq("id", user.id).single(),
     listProjectTeammates(supabase, projectId),
     listComments(supabase, taskId, projectId),
+    getProjectSubPmIds(supabase, projectId),
   ]);
 
   if (!task || task.projectId !== projectId) notFound();
@@ -73,10 +74,13 @@ export default async function TaskDetailPage({
 
   const role = (profile?.role ?? "member") as Role;
   const isProjectPm = role === "pm" && task.projectPmId === user.id;
-  const canManage = canManageProject(role, isProjectPm);
+  const isSystemAdmin = role === "admin";
+  const isSubPm = subPmIds.includes(user.id);
+  const canManage = canManageProject(role, isProjectPm) || isSubPm;
+  const canDeleteTask = isSystemAdmin || (role === "pm" && isProjectPm); // Sub-PM cannot delete task
   const isAssignee = task.assigneeId === user.id;
-  const canEditStatus = canUpdateTaskStatus(role, isProjectPm, isAssignee);
-  const canAddSubtask = canCreateSubtask(role, isProjectPm, isAssignee);
+  const canEditStatus = canUpdateTaskStatus(role, isProjectPm, isAssignee) || isSubPm;
+  const canAddSubtask = canCreateSubtask(role, isProjectPm, isAssignee) || isSubPm;
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
@@ -105,7 +109,7 @@ export default async function TaskDetailPage({
               ) : (
                 <TaskStatusBadge status={task.effectiveStatus} />
               )}
-              {canManage && (
+              {canDeleteTask && (
                 <ConfirmDeleteButton
                   confirmMessage={`Xoá task "${task.title}"? Không thể hoàn tác.`}
                   action={deleteTaskAction.bind(null, task.id, projectId)}
