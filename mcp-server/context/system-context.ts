@@ -4,26 +4,68 @@ import { listDocumentTemplates } from "@/lib/data/document-templates";
 import { listProjectTemplates } from "@/lib/data/project-templates";
 import { sanitizeData } from "../security/sanitize";
 
+export interface UserContextFilter {
+  id: string;
+  role: "admin" | "pm" | "member";
+  fullName?: string | null;
+}
+
+export interface SystemContextResult {
+  jsonContext: string;
+  allowedProjectNames: string[];
+  role: "admin" | "pm" | "member";
+  userName: string;
+  hasAccessToProjects: boolean;
+}
+
 /**
- * Trích xuất toàn bộ bức tranh dữ liệu thời gian thực của hệ thống PMTask:
- * - Tất cả các dự án (Tên, mã, đối tác, tiến độ %, thời gian)
- * - Từng giai đoạn và tất cả các đầu việc (Tiêu đề, phòng ban, trạng thái, hạn deadline, đầu mối phối hợp)
- * - Danh mục mẫu biểu đã upload & mẫu quy trình dự án
- * - Thống kê KPI tổng quan
+ * Trích xuất bức tranh dữ liệu thời gian thực của hệ thống PMTask:
+ * - Có phân quyền chặt chẽ (RBAC) theo vai trò Admin / PM / Member.
+ * - Admin: Xem toàn bộ dữ liệu tất cả dự án trong hệ thống.
+ * - PM / Member: CHỈ xem các dự án & đầu việc mà họ trực tiếp làm PM, làm thành viên (project_members) hoặc được phân công đầu việc.
  */
-export async function getComprehensiveSystemContext(supabase: SupabaseClient): Promise<string> {
+export async function getComprehensiveSystemContext(
+  supabase: SupabaseClient,
+  userInfo?: UserContextFilter,
+): Promise<SystemContextResult> {
+  const role = userInfo?.role || "admin";
+  const userId = userInfo?.id;
+  const userName = userInfo?.fullName || "Người dùng";
+
+  // 1. Xác định phạm vi dự án được phép truy cập nếu không phải Admin
+  let allowedProjectIds: Set<string> | null = null;
+
+  if (role !== "admin" && userId) {
+    const [
+      { data: pmProjects },
+      { data: memberProjects },
+      { data: assignedTaskProjects },
+    ] = await Promise.all([
+      supabase.from("projects").select("id").eq("pm_id", userId),
+      supabase.from("project_members").select("project_id").eq("user_id", userId),
+      supabase.from("tasks").select("project_id").eq("assignee_id", userId),
+    ]);
+
+    allowedProjectIds = new Set<string>();
+    for (const p of pmProjects || []) allowedProjectIds.add(p.id);
+    for (const m of memberProjects || []) allowedProjectIds.add(m.project_id);
+    for (const t of assignedTaskProjects || []) allowedProjectIds.add(t.project_id);
+  }
+
+  // 2. Fetch dữ liệu từ Supabase
   const [
-    { data: projects },
-    { data: phases },
-    { data: tasks },
+    { data: allProjects },
+    { data: allPhases },
+    { data: allTasks },
     { data: contacts },
+    { data: allProfiles },
     documentTemplates,
     projectTemplates,
     dashboardStats,
   ] = await Promise.all([
     supabase
       .from("projects")
-      .select("id, code, name, partner_name, status, planned_start, planned_end")
+      .select("id, code, name, partner_name, status, planned_start, planned_end, pm_id")
       .order("created_at", { ascending: false }),
     supabase
       .from("phases")
@@ -31,15 +73,37 @@ export async function getComprehensiveSystemContext(supabase: SupabaseClient): P
       .order("order_index", { ascending: true }),
     supabase
       .from("tasks_with_computed_status")
-      .select("id, phase_id, project_id, title, department, status, effective_status, priority, planned_start, deadline, note")
+      .select("id, phase_id, project_id, title, department, assignee_id, status, effective_status, priority, planned_start, deadline, note")
       .is("parent_task_id", null),
     supabase
       .from("task_contacts")
       .select("task_id, contact_name, organization, contact_info"),
+    supabase
+      .from("profiles")
+      .select("id, full_name"),
     listDocumentTemplates(supabase),
     listProjectTemplates(supabase),
     getDashboardStats(supabase),
   ]);
+
+  // Profile map (Id -> Tên)
+  const profileMap = new Map<string, string>();
+  for (const pr of allProfiles || []) {
+    profileMap.set(pr.id, pr.full_name || "");
+  }
+
+  // Filter projects by permission
+  const filteredProjects = (allProjects || []).filter((p) => {
+    if (!allowedProjectIds) return true;
+    return allowedProjectIds.has(p.id);
+  });
+
+  const allowedProjectNames = filteredProjects.map((p) => p.name);
+  const activeProjectIdSet = new Set(filteredProjects.map((p) => p.id));
+
+  // Filter phases and tasks
+  const filteredPhases = (allPhases || []).filter((ph) => activeProjectIdSet.has(ph.project_id));
+  const filteredTasks = (allTasks || []).filter((t) => activeProjectIdSet.has(t.project_id));
 
   // Group contacts by task
   const contactsByTaskId = new Map<string, string[]>();
@@ -51,12 +115,25 @@ export async function getComprehensiveSystemContext(supabase: SupabaseClient): P
 
   // Group tasks by phase
   const tasksByPhaseId = new Map<string, any[]>();
-  for (const t of tasks || []) {
+  let myAssignedTotal = 0;
+  let myAssignedCompleted = 0;
+  let myAssignedOverdue = 0;
+
+  for (const t of filteredTasks) {
+    const isMyTask = Boolean(userId && t.assignee_id === userId);
+    if (isMyTask) {
+      myAssignedTotal++;
+      if (t.status === "completed") myAssignedCompleted++;
+      if (t.effective_status === "overdue") myAssignedOverdue++;
+    }
+
     const list = tasksByPhaseId.get(t.phase_id) || [];
     list.push({
       id: t.id,
       title: t.title,
       department: t.department,
+      assignee: profileMap.get(t.assignee_id) || (t.assignee_id ? "Đã gán" : "Chưa gán"),
+      isAssignedToCurrentUser: isMyTask,
       status: t.status,
       effectiveStatus: t.effective_status,
       priority: t.priority,
@@ -70,7 +147,7 @@ export async function getComprehensiveSystemContext(supabase: SupabaseClient): P
 
   // Group phases by project
   const phasesByProjectId = new Map<string, any[]>();
-  for (const ph of phases || []) {
+  for (const ph of filteredPhases) {
     const list = phasesByProjectId.get(ph.project_id) || [];
     list.push({
       id: ph.id,
@@ -82,7 +159,7 @@ export async function getComprehensiveSystemContext(supabase: SupabaseClient): P
   }
 
   // Build structured summary
-  const projectSummaries = (projects || []).map((p) => {
+  const projectSummaries = filteredProjects.map((p) => {
     const projPhases = phasesByProjectId.get(p.id) || [];
     let totalTasks = 0;
     let completedTasks = 0;
@@ -104,6 +181,7 @@ export async function getComprehensiveSystemContext(supabase: SupabaseClient): P
       code: p.code,
       partner: p.partner_name,
       status: p.status,
+      isPM: userId ? p.pm_id === userId : false,
       plannedStart: p.planned_start,
       plannedEnd: p.planned_end,
       progress: `${percent}% (${completedTasks}/${totalTasks} việc, ${overdueTasks} việc quá hạn)`,
@@ -113,6 +191,8 @@ export async function getComprehensiveSystemContext(supabase: SupabaseClient): P
           taskId: t.id,
           title: t.title,
           department: t.department || "Chưa gán",
+          assignee: t.assignee,
+          isAssignedToCurrentUser: t.isAssignedToCurrentUser,
           status: t.status,
           effectiveStatus: t.effectiveStatus,
           deadline: t.deadline || "Chưa đặt",
@@ -142,19 +222,46 @@ export async function getComprehensiveSystemContext(supabase: SupabaseClient): P
     })),
   );
 
-  return JSON.stringify(
+  // KPIs: Nếu là Admin thì lấy KPI toàn công ty, nếu là PM/Member thì lấy KPI trong phạm vi được giao
+  const kpis =
+    role === "admin"
+      ? {
+          scope: "Toàn bộ hệ thống (Admin)",
+          totalProjects: dashboardStats.totalProjects,
+          totalTasks: dashboardStats.totalTasks,
+          totalOverdue: dashboardStats.overdueTasks.length,
+          departmentDistribution: dashboardStats.tasksByDepartment,
+        }
+      : {
+          scope: `Cá nhân & Dự án được phân quyền (${userName})`,
+          myAccessibleProjectsCount: filteredProjects.length,
+          myAssignedTasksCount: myAssignedTotal,
+          myAssignedCompletedTasks: myAssignedCompleted,
+          myAssignedOverdueTasks: myAssignedOverdue,
+          myAssignedPendingTasks: myAssignedTotal - myAssignedCompleted,
+        };
+
+  const jsonContext = JSON.stringify(
     {
-      kpis: {
-        totalProjects: dashboardStats.totalProjects,
-        totalTasks: dashboardStats.totalTasks,
-        totalOverdue: dashboardStats.overdueTasks.length,
-        departmentDistribution: dashboardStats.tasksByDepartment,
+      currentUser: {
+        name: userName,
+        role: role,
+        accessibleProjectsCount: filteredProjects.length,
       },
-      projects: sanitizedProjects,
+      kpis,
+      accessibleProjects: sanitizedProjects,
       documentTemplatesLibrary: sanitizedDocTemplates,
       projectWorkflowTemplates: sanitizedProjectTemplates,
     },
     null,
     2,
   );
+
+  return {
+    jsonContext,
+    allowedProjectNames,
+    role,
+    userName,
+    hasAccessToProjects: filteredProjects.length > 0,
+  };
 }
