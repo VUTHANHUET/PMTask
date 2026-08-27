@@ -118,10 +118,10 @@ export async function getProjectDetail(
     supabase
       .from("tasks_with_computed_status")
       .select(
-        "id, phase_id, title, department, assignee_id, status, effective_status, priority, planned_start, deadline, note, order_index",
+        "id, phase_id, title, department, assignee_id, status, effective_status, priority, planned_start, deadline, note, ref_ticket, created_at",
       )
       .eq("project_id", projectId)
-      .order("order_index", { ascending: true, nullsFirst: false }),
+      .order("created_at", { ascending: true }),
     supabase.rpc("list_project_teammates", { p_project_id: projectId }),
     supabase
       .from("task_contacts")
@@ -168,6 +168,7 @@ export async function getProjectDetail(
   for (const t of taskRows ?? []) {
     const list = tasksByPhase.get(t.phase_id) ?? [];
     const info = t.assignee_id ? teammateById.get(t.assignee_id) : null;
+    const rawOrder = parseInt(t.ref_ticket || "0", 10) || 0;
     list.push({
       id: t.id,
       title: t.title,
@@ -183,15 +184,22 @@ export async function getProjectDetail(
       plannedStart: t.planned_start,
       deadline: t.deadline,
       note: t.note,
-      orderIndex: t.order_index ?? 0,
+      orderIndex: rawOrder,
       contacts: contactsByTaskId.get(t.id) ?? [],
     });
     tasksByPhase.set(t.phase_id, list);
   }
 
-  // Sort tasks in each phase by order_index
+  // Sort tasks in each phase by order_index and created_at
   for (const [, list] of tasksByPhase.entries()) {
-    list.sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
+    list.sort((a, b) => {
+      const orderA = a.orderIndex || 0;
+      const orderB = b.orderIndex || 0;
+      if (orderA !== 0 && orderB !== 0 && orderA !== orderB) {
+        return orderA - orderB;
+      }
+      return 0;
+    });
   }
 
   return {
