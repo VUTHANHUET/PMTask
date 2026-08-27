@@ -76,13 +76,13 @@ export function UserRoleSelect({
     <div className="relative inline-flex items-center">
       <select
         value={role}
-        disabled={isPending || isSelf}
+        disabled={isPending}
         onChange={(e) => handleChange(e.target.value as Role)}
         className={cn(
           "appearance-none rounded-lg border px-2.5 py-1 pl-7 pr-7 text-xs font-semibold outline-none transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-70",
           style.bg,
         )}
-        title={isSelf ? "Không thể tự đổi quyền của chính mình" : "Click để thay đổi vai trò"}
+        title="Click để thay đổi vai trò"
       >
         <option value="member">Thành viên (Member)</option>
         <option value="pm">Quản lý dự án (PM)</option>

@@ -13,8 +13,11 @@ export interface UserProfileRow {
   createdAt: string;
 }
 
-export async function listAllUsers(supabase: SupabaseClient): Promise<UserProfileRow[]> {
-  const { data, error } = await supabase
+import { createAdminClient } from "@/lib/supabase/admin";
+
+export async function listAllUsers(_supabase?: SupabaseClient): Promise<UserProfileRow[]> {
+  const adminSupabase = createAdminClient();
+  const { data, error } = await adminSupabase
     .from("profiles")
     .select("id, full_name, email, role, department, phone, avatar_url, is_active, created_at")
     .order("created_at", { ascending: false });
@@ -48,11 +51,12 @@ export async function listAllUsers(supabase: SupabaseClient): Promise<UserProfil
 }
 
 export async function updateUserRole(
-  supabase: SupabaseClient,
+  _supabase: SupabaseClient,
   userId: string,
   newRole: Role,
 ): Promise<{ error: string | null }> {
-  const { error } = await supabase
+  const adminSupabase = createAdminClient();
+  const { error } = await adminSupabase
     .from("profiles")
     .update({ role: newRole })
     .eq("id", userId);
