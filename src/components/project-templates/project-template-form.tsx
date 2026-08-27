@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useActionState } from "react";
+import { useState, useRef, useActionState } from "react";
 import Link from "next/link";
 import {
   Plus,
@@ -11,6 +11,10 @@ import {
   ChevronUp,
   Workflow,
   Sparkles,
+  UploadCloud,
+  FileText,
+  Loader2,
+  AlertCircle,
 } from "lucide-react";
 import { Button, Card } from "@/components/ui";
 import { DEPARTMENTS } from "@/lib/constants/departments";
@@ -18,7 +22,11 @@ import type {
   ProjectTemplateDetail,
   PhaseTemplateItem,
 } from "@/lib/data/project-templates";
-import type { TemplateActionState } from "@/app/(dashboard)/project-templates/actions";
+import {
+  type TemplateActionState,
+  parseProjectTemplateFromFileAction,
+  loadSamplePl2TemplateAction,
+} from "@/app/(dashboard)/project-templates/actions";
 
 interface ProjectTemplateFormProps {
   initialData?: ProjectTemplateDetail | null;
@@ -76,6 +84,93 @@ export function ProjectTemplateForm({
       },
     ];
   });
+
+  // State xử lý AI Upload
+  const [isAiLoading, setIsAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiSuccessMessage, setAiSuccessMessage] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const applyGeneratedTemplate = (generated: {
+    name: string;
+    description: string;
+    phases: Array<{
+      name: string;
+      description?: string;
+      tasks: Array<{
+        title: string;
+        description?: string;
+        defaultDepartment?: string;
+        requiresApproval?: boolean;
+      }>;
+    }>;
+  }) => {
+    if (generated.name) setName(generated.name);
+    if (generated.description) setDescription(generated.description);
+
+    const formattedPhases: FormPhase[] = generated.phases.map((p) => ({
+      name: p.name,
+      description: p.description || "",
+      tasks: p.tasks.map((t) => ({
+        title: t.title,
+        description: t.description || "",
+        defaultDepartment: t.defaultDepartment || "PM Viettel",
+        requiresApproval: Boolean(t.requiresApproval),
+      })),
+    }));
+
+    setPhases(formattedPhases);
+
+    const totalTasks = formattedPhases.reduce((acc, p) => acc + p.tasks.length, 0);
+    setAiSuccessMessage(
+      `Đã phân tích thành công ${formattedPhases.length} giai đoạn và ${totalTasks} đầu việc từ file!`,
+    );
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsAiLoading(true);
+    setAiError(null);
+    setAiSuccessMessage(null);
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+      const res = await parseProjectTemplateFromFileAction(formData);
+      if (res.error) {
+        setAiError(res.error);
+      } else if (res.data) {
+        applyGeneratedTemplate(res.data);
+      }
+    } catch (err: any) {
+      setAiError(err?.message || "Lỗi xử lý file");
+    } finally {
+      setIsAiLoading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handleLoadSamplePl2 = async () => {
+    setIsAiLoading(true);
+    setAiError(null);
+    setAiSuccessMessage(null);
+
+    try {
+      const res = await loadSamplePl2TemplateAction();
+      if (res.error) {
+        setAiError(res.error);
+      } else if (res.data) {
+        applyGeneratedTemplate(res.data);
+      }
+    } catch (err: any) {
+      setAiError(err?.message || "Lỗi nạp file mẫu");
+    } finally {
+      setIsAiLoading(false);
+    }
+  };
 
   const handleAddPhase = () => {
     setPhases([
@@ -160,6 +255,86 @@ export function ProjectTemplateForm({
         </div>
       </div>
 
+      {/* AI File Import Banner */}
+      <div className="mb-6 rounded-xl border border-viettel-red/20 bg-gradient-to-r from-red-50/70 via-rose-50/40 to-amber-50/50 p-4 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-viettel-red text-white shadow-xs">
+              <Sparkles className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-ink">
+                Tự động tạo mẫu quy trình bằng AI từ File
+              </h3>
+              <p className="text-xs text-gray-1">
+                Tải lên file Word (.docx) chứa kế hoạch / bảng phụ lục công việc để AI tự động phân tích giai đoạn và đầu việc.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".docx,.doc,.txt"
+              onChange={handleFileUpload}
+              className="hidden"
+            />
+
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isAiLoading}
+              className="text-xs bg-white hover:bg-surface border-viettel-red/30 text-viettel-red font-semibold"
+            >
+              {isAiLoading ? (
+                <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+              ) : (
+                <UploadCloud className="h-3.5 w-3.5 mr-1.5" />
+              )}
+              <span>Tải file Word (.docx)</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="primary"
+              onClick={handleLoadSamplePl2}
+              disabled={isAiLoading}
+              className="text-xs shadow-xs"
+            >
+              {isAiLoading ? (
+                <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+              ) : (
+                <FileText className="h-3.5 w-3.5 mr-1.5" />
+              )}
+              <span>Dùng mẫu Phụ lục II Viettel</span>
+            </Button>
+          </div>
+        </div>
+
+        {isAiLoading && (
+          <div className="mt-3 flex items-center gap-2 rounded-lg bg-white/80 p-2.5 text-xs text-viettel-red font-medium animate-pulse border border-viettel-red/20">
+            <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+            <span>Trợ lý AI đang đọc cấu trúc tài liệu và tự động phân bổ giai đoạn, đầu việc...</span>
+          </div>
+        )}
+
+        {aiError && (
+          <div className="mt-3 flex items-center gap-2 rounded-lg bg-red-50 p-2.5 text-xs text-red-700 border border-red-200">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{aiError}</span>
+          </div>
+        )}
+
+        {aiSuccessMessage && (
+          <div className="mt-3 flex items-center gap-2 rounded-lg bg-emerald-50 p-2.5 text-xs text-emerald-800 border border-emerald-200">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+            <span>{aiSuccessMessage}</span>
+          </div>
+        )}
+      </div>
+
       <form action={formAction} className="flex flex-col gap-6">
         {/* Hidden structure payload */}
         <input type="hidden" name="structure" value={JSON.stringify(phases)} />
@@ -224,12 +399,12 @@ export function ProjectTemplateForm({
             {phases.map((phase, pIdx) => (
               <div
                 key={pIdx}
-                className="flex flex-col gap-3 rounded-xl border border-gray-3/80 bg-surface/40 p-4 transition-all"
+                className="flex flex-col gap-3 rounded-xl border border-gray-3/80 bg-surface/40 p-4 transition-all shadow-2xs"
               >
                 {/* Phase Header */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-3/60 pb-3">
                   <div className="flex flex-1 items-center gap-2">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-viettel-red text-xs font-bold text-white">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-viettel-red text-xs font-bold text-white shadow-xs">
                       {pIdx + 1}
                     </span>
                     <input
@@ -355,7 +530,7 @@ export function ProjectTemplateForm({
         )}
 
         <div className="flex items-center gap-3 border-t border-gray-3 pt-4">
-          <Button type="submit" disabled={pending}>
+          <Button type="submit" disabled={pending || isAiLoading}>
             {pending ? "Đang lưu..." : "Lưu mẫu quy trình"}
           </Button>
           <Link

@@ -1,5 +1,7 @@
 "use server";
 
+import fs from "node:fs";
+import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -9,6 +11,11 @@ import {
   deleteProjectTemplate,
   type CreateProjectTemplateInput,
 } from "@/lib/data/project-templates";
+import {
+  extractTextFromFileBuffer,
+  generateProjectTemplateWithAi,
+  type GeneratedProjectTemplate,
+} from "@/lib/ai/generate-project-template";
 
 export interface TemplateActionState {
   error: string | null;
@@ -131,4 +138,91 @@ export async function deleteProjectTemplateAction(templateId: string) {
   revalidatePath("/project-templates");
   revalidatePath("/projects/new");
   return { success: true };
+}
+
+/**
+ * Server action upload file văn bản kế hoạch (Word/Text) và dùng AI trích xuất cấu trúc Template
+ */
+export async function parseProjectTemplateFromFileAction(
+  formData: FormData,
+): Promise<{ data?: GeneratedProjectTemplate; error?: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Vui lòng đăng nhập để sử dụng tính năng này." };
+  }
+
+  const file = formData.get("file") as File | null;
+  if (!file || file.size === 0) {
+    return { error: "Vui lòng chọn một file Word (.docx) hoặc Text (.txt)." };
+  }
+
+  if (file.size > 10 * 1024 * 1024) {
+    return { error: "Dung lượng file tối đa 10MB." };
+  }
+
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+    const rawText = await extractTextFromFileBuffer(buffer, file.name);
+
+    if (!rawText || rawText.trim().length === 0) {
+      return { error: "Không thể đọc nội dung văn bản từ file." };
+    }
+
+    const aiResult = await generateProjectTemplateWithAi(rawText);
+    if ("error" in aiResult) {
+      return { error: aiResult.error };
+    }
+
+    return { data: aiResult };
+  } catch (err: any) {
+    return { error: `Lỗi xử lý file: ${err?.message || String(err)}` };
+  }
+}
+
+/**
+ * Server action nạp và phân tích file mẫu có sẵn: docs/PL II_Noi dung cong viec trien khai du an.docx
+ */
+export async function loadSamplePl2TemplateAction(): Promise<{
+  data?: GeneratedProjectTemplate;
+  error?: string;
+}> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Vui lòng đăng nhập để sử dụng tính năng này." };
+  }
+
+  const filePath = path.join(
+    process.cwd(),
+    "docs/PL II_Noi dung cong viec trien khai du an.docx",
+  );
+
+  if (!fs.existsSync(filePath)) {
+    return { error: "Không tìm thấy file mẫu Phụ lục II trên máy chủ." };
+  }
+
+  try {
+    const buffer = fs.readFileSync(filePath);
+    const rawText = await extractTextFromFileBuffer(
+      buffer,
+      "PL II_Noi dung cong viec trien khai du an.docx",
+    );
+
+    const aiResult = await generateProjectTemplateWithAi(rawText);
+    if ("error" in aiResult) {
+      return { error: aiResult.error };
+    }
+
+    return { data: aiResult };
+  } catch (err: any) {
+    return { error: `Lỗi phân tích file mẫu: ${err?.message || String(err)}` };
+  }
 }
