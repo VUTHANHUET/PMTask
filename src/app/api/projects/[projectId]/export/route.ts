@@ -45,7 +45,7 @@ export async function GET(
   const columns = [
     { header: "STT", key: "stt", width: 8 },
     { header: "Công việc", key: "title", width: 45 },
-    { header: "Phòng ban", key: "department", width: 22 },
+    { header: "Đơn vị chủ trì", key: "department", width: 22 },
     { header: "Người phụ trách", key: "assignee", width: 22 },
     { header: "Bắt đầu dự kiến", key: "plannedStart", width: 18 },
     { header: "Hạn hoàn thành", key: "deadline", width: 18 },

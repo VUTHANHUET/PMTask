@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import {
   updateTaskStatus,
+  updateTaskDepartment,
   assignTask,
   upsertTaskContact,
   deleteTaskContact,
@@ -34,6 +35,18 @@ export async function updateTaskStatusAction(
 ) {
   const supabase = await createClient();
   await updateTaskStatus(supabase, taskId, status);
+  revalidatePath(`/projects/${projectId}/tasks/${taskId}`);
+  revalidatePath(`/projects/${projectId}`);
+  revalidatePath("/my-tasks");
+}
+
+export async function updateTaskDepartmentAction(
+  taskId: string,
+  projectId: string,
+  department: string | null,
+) {
+  const supabase = await createClient();
+  await updateTaskDepartment(supabase, taskId, department);
   revalidatePath(`/projects/${projectId}/tasks/${taskId}`);
   revalidatePath(`/projects/${projectId}`);
   revalidatePath("/my-tasks");

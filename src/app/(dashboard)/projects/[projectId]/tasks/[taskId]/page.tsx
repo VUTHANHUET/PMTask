@@ -18,6 +18,7 @@ import { AssigneeHoverPreview } from "@/components/ui/assignee-hover-preview";
 import { TaskStatusBadge } from "@/components/tasks/task-status-badge";
 import { TaskStatusSelect } from "@/components/tasks/task-status-select";
 import { TaskAssigneeSelect } from "@/components/tasks/task-assignee-select";
+import { TaskDepartmentSelect } from "@/components/tasks/task-department-select";
 import { TaskContactForm } from "@/components/tasks/task-contact-form";
 import { TaskScheduleForm } from "@/components/tasks/task-schedule-form";
 import { AddSubtaskForm } from "@/components/tasks/add-subtask-form";
@@ -26,6 +27,7 @@ import { TaskAttachments } from "@/components/tasks/task-attachments";
 import { GeneratePdfButton } from "@/components/tasks/generate-pdf-button";
 import {
   updateTaskStatusAction,
+  updateTaskDepartmentAction,
   updateSubtaskStatusAction,
   assignTaskAction,
   assignSubtaskAction,
@@ -119,8 +121,14 @@ export default async function TaskDetailPage({
 
         <dl className="mb-4 grid grid-cols-2 gap-4 text-sm">
           <div>
-            <dt className="text-gray-2">Phòng ban</dt>
-            <dd className="text-ink">{task.department ?? "—"}</dd>
+            <dt className="mb-1 text-gray-2">Đơn vị chủ trì</dt>
+            <dd className="text-ink">
+              <TaskDepartmentSelect
+                department={task.department}
+                canEdit={canManage}
+                onChange={updateTaskDepartmentAction.bind(null, task.id, projectId)}
+              />
+            </dd>
           </div>
           <div className="col-span-2">
             <dt className="mb-1.5 text-gray-2">Người phụ trách</dt>

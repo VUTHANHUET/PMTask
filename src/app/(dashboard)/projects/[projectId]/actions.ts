@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { updateTaskStatus, updateTaskPriority, updateTaskSchedule, assignTask, createTask, deleteTask } from "@/lib/data/tasks";
+import { updateTaskStatus, updateTaskPriority, updateTaskDepartment, updateTaskSchedule, assignTask, createTask, deleteTask } from "@/lib/data/tasks";
 import {
   addProjectMember,
   addProjectMemberById,
@@ -49,6 +49,18 @@ export async function updateTaskPriorityAction(
   const supabase = await createClient();
   await updateTaskPriority(supabase, parsed.data.taskId, parsed.data.priority);
   revalidatePath(`/projects/${projectId}`);
+  revalidatePath("/my-tasks");
+}
+
+export async function updateTaskDepartmentAction(
+  taskId: string,
+  projectId: string,
+  department: string | null,
+) {
+  const supabase = await createClient();
+  await updateTaskDepartment(supabase, taskId, department);
+  revalidatePath(`/projects/${projectId}`);
+  revalidatePath(`/projects/${projectId}/tasks/${taskId}`);
   revalidatePath("/my-tasks");
 }
 

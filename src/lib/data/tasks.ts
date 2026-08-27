@@ -308,6 +308,18 @@ export async function updateTaskPriority(
   return { error: error?.message ?? null };
 }
 
+export async function updateTaskDepartment(
+  supabase: SupabaseClient,
+  taskId: string,
+  department: string | null,
+): Promise<{ error: string | null }> {
+  const { error } = await supabase
+    .from("tasks")
+    .update({ department: department?.trim() || null })
+    .eq("id", taskId);
+  return { error: error?.message ?? null };
+}
+
 export interface TaskDependencyRow {
   id: string;
   dependsOnTaskId: string;

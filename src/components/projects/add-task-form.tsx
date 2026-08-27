@@ -31,7 +31,7 @@ export function AddTaskForm({ teammates, action }: AddTaskFormProps) {
         />
       </label>
       <label className="flex flex-col gap-1 text-xs text-gray-1">
-        Phòng ban
+        Đơn vị chủ trì
         <select
           name="department"
           className="rounded-md border border-gray-3 px-2 py-1.5 text-sm outline-none focus:border-viettel-red"

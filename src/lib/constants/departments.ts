@@ -4,7 +4,9 @@
  */
 export const DEPARTMENTS = [
   "PM Viettel",
+  "P.CNTT",
   "TT VHKT",
+  "TT VHKTTC",
   "BO ATTT",
   "BO HTCNTT",
   "BO IP",
@@ -14,8 +16,10 @@ export const DEPARTMENTS = [
   "P.ĐHML",
   "Đối tác",
   "Đối tác và PM Viettel",
+  "VTS",
   "Tổng trạm",
   "Kỹ thuật tổng trạm",
+  "TT KTKV1",
   "BO Ứng dụng",
   "BO HT",
   "BO",

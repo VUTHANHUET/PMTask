@@ -22,10 +22,12 @@ import { KanbanBoard } from "@/components/tasks/kanban-board";
 import { ExportExcelButton } from "@/components/projects/export-excel-button";
 import { TaskPriorityBadge } from "@/components/tasks/task-priority-badge";
 import { TaskPrioritySelect } from "@/components/tasks/task-priority-select";
+import { TaskDepartmentSelect } from "@/components/tasks/task-department-select";
 import { TaskDeadlineSelect } from "@/components/tasks/task-deadline-select";
 import {
   updateTaskStatusAction,
   updateTaskPriorityAction,
+  updateTaskDepartmentAction,
   updateTaskScheduleAction,
   updateTaskDeadlineAction,
   assignTaskAction,
@@ -202,7 +204,7 @@ export default async function ProjectDetailPage({
                     <thead>
                       <tr className="border-b border-gray-3 text-xs font-semibold text-gray-2">
                         <th className="min-w-[200px] py-2.5 pl-3 pr-3">Đầu việc</th>
-                        <th className="min-w-[140px] py-2.5 px-3 whitespace-nowrap">Phòng ban</th>
+                        <th className="min-w-[140px] py-2.5 px-3 whitespace-nowrap">Đơn vị chủ trì</th>
                         <th className="w-[145px] py-2.5 px-2 whitespace-nowrap">Người phụ trách</th>
                         <th className="w-[130px] py-2.5 px-2 whitespace-nowrap">Hạn</th>
                         <th className="w-[115px] py-2.5 px-2 whitespace-nowrap">Ưu tiên</th>
@@ -236,7 +238,11 @@ export default async function ProjectDetailPage({
                               </ContactTooltip>
                             </td>
                             <td className="py-2.5 px-3 text-xs font-medium text-gray-1 whitespace-nowrap">
-                              {task.department ?? "—"}
+                              <TaskDepartmentSelect
+                                department={task.department}
+                                canEdit={canManage}
+                                onChange={updateTaskDepartmentAction.bind(null, task.id, project.id)}
+                              />
                             </td>
                             <td className="py-2.5 px-2 text-gray-1">
                               <AssigneeHoverPreview
