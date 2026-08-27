@@ -70,6 +70,7 @@ export interface TaskRow {
   plannedStart: string | null;
   deadline: string | null;
   note: string | null;
+  orderIndex?: number;
   contacts: TaskContact[];
 }
 
@@ -117,9 +118,10 @@ export async function getProjectDetail(
     supabase
       .from("tasks_with_computed_status")
       .select(
-        "id, phase_id, title, department, assignee_id, status, effective_status, priority, planned_start, deadline, note",
+        "id, phase_id, title, department, assignee_id, status, effective_status, priority, planned_start, deadline, note, order_index",
       )
-      .eq("project_id", projectId),
+      .eq("project_id", projectId)
+      .order("order_index", { ascending: true, nullsFirst: false }),
     supabase.rpc("list_project_teammates", { p_project_id: projectId }),
     supabase
       .from("task_contacts")
@@ -181,9 +183,15 @@ export async function getProjectDetail(
       plannedStart: t.planned_start,
       deadline: t.deadline,
       note: t.note,
+      orderIndex: t.order_index ?? 0,
       contacts: contactsByTaskId.get(t.id) ?? [],
     });
     tasksByPhase.set(t.phase_id, list);
+  }
+
+  // Sort tasks in each phase by order_index
+  for (const [, list] of tasksByPhase.entries()) {
+    list.sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
   }
 
   return {

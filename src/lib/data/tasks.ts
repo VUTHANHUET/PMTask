@@ -38,6 +38,17 @@ export async function createTask(
   supabase: SupabaseClient,
   input: CreateTaskInput,
 ): Promise<{ error: string | null }> {
+  // Lấy order_index lớn nhất hiện tại trong phase này để đặt task mới vào CUỐI giai đoạn
+  const { data: maxRow } = await supabase
+    .from("tasks")
+    .select("order_index")
+    .eq("phase_id", input.phaseId)
+    .order("order_index", { ascending: false, nullsFirst: false })
+    .limit(1)
+    .maybeSingle();
+
+  const nextOrderIndex = (maxRow?.order_index ?? 0) + 1;
+
   const { error } = await supabase.from("tasks").insert({
     phase_id: input.phaseId,
     project_id: input.projectId,
@@ -47,8 +58,26 @@ export async function createTask(
     planned_start: input.plannedStart || null,
     deadline: input.deadline || null,
     created_by: input.createdBy,
+    order_index: nextOrderIndex,
   });
   return { error: error?.message ?? null };
+}
+
+export async function reorderPhaseTasks(
+  supabase: SupabaseClient,
+  phaseId: string,
+  orderedTaskIds: string[],
+): Promise<{ error: string | null }> {
+  for (let i = 0; i < orderedTaskIds.length; i++) {
+    const taskId = orderedTaskIds[i];
+    const { error } = await supabase
+      .from("tasks")
+      .update({ order_index: i + 1 })
+      .eq("id", taskId)
+      .eq("phase_id", phaseId);
+    if (error) return { error: error.message };
+  }
+  return { error: null };
 }
 
 export async function deleteTask(

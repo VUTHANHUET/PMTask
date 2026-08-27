@@ -21,9 +21,7 @@ import { GanttChart } from "@/components/tasks/gantt-chart";
 import { KanbanBoard } from "@/components/tasks/kanban-board";
 import { ExportExcelButton } from "@/components/projects/export-excel-button";
 import { TaskPriorityBadge } from "@/components/tasks/task-priority-badge";
-import { TaskPrioritySelect } from "@/components/tasks/task-priority-select";
-import { TaskDepartmentSelect } from "@/components/tasks/task-department-select";
-import { TaskDeadlineSelect } from "@/components/tasks/task-deadline-select";
+import { PhaseTaskTable } from "@/components/tasks/phase-task-table";
 import {
   updateTaskStatusAction,
   updateTaskPriorityAction,
@@ -35,6 +33,7 @@ import {
   searchMembersAction,
   addTaskAction,
   deleteTaskAction,
+  reorderPhaseTasksAction,
   deleteProjectAction,
 } from "./actions";
 import type { Role } from "@/lib/constants/roles";
@@ -183,151 +182,35 @@ export default async function ProjectDetailPage({
               right={<span className="text-xs text-gray-2">{phaseCompleted}/{phaseTotal}</span>}
             />
 
-            {phase.tasks.length === 0 ? (
-              <p className="text-sm text-gray-2">Chưa có task.</p>
-            ) : (
-              <>
-                <div className="mb-4">
-                  <GanttChart
-                    tasks={phase.tasks.map((t) => ({
-                      id: t.id,
-                      title: t.title,
-                      plannedStart: t.plannedStart,
-                      deadline: t.deadline,
-                      effectiveStatus: t.effectiveStatus,
-                    }))}
-                  />
-                </div>
+            <div className="mb-4">
+              <GanttChart
+                tasks={phase.tasks.map((t) => ({
+                  id: t.id,
+                  title: t.title,
+                  plannedStart: t.plannedStart,
+                  deadline: t.deadline,
+                  effectiveStatus: t.effectiveStatus,
+                }))}
+              />
+            </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm border-collapse">
-                    <thead>
-                      <tr className="border-b border-gray-3 text-xs font-semibold text-gray-2">
-                        <th className="min-w-[200px] py-2.5 pl-3 pr-3">Đầu việc</th>
-                        <th className="min-w-[140px] py-2.5 px-3 whitespace-nowrap">Đơn vị chủ trì</th>
-                        <th className="w-[145px] py-2.5 px-2 whitespace-nowrap">Người phụ trách</th>
-                        <th className="w-[130px] py-2.5 px-2 whitespace-nowrap">Hạn</th>
-                        <th className="w-[115px] py-2.5 px-2 whitespace-nowrap">Ưu tiên</th>
-                        <th className="w-[135px] py-2.5 px-2 whitespace-nowrap">Trạng thái</th>
-                        {canManage && <th className="w-10 py-2.5 pr-3" />}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {phase.tasks.map((task) => {
-                        const isAssignee = task.assigneeId === user.id;
-                        const canEditStatus = canUpdateTaskStatus(role, isProjectPm, isAssignee);
-
-                        return (
-                          <tr
-                            key={task.id}
-                            className={cn(
-                              "border-b border-l-4 border-gray-3/60 last:border-b-0",
-                              TASK_ROW_ACCENT[task.effectiveStatus],
-                            )}
-                          >
-                            <td className="py-2.5 pl-3 pr-3 font-medium text-ink">
-                              <ContactTooltip
-                                contacts={task.contacts}
-                              >
-                                <Link
-                                  href={`/projects/${project.id}/tasks/${task.id}`}
-                                  className="hover:text-viettel-red hover:underline"
-                                >
-                                  {task.title}
-                                </Link>
-                              </ContactTooltip>
-                            </td>
-                            <td className="py-2.5 px-3 text-xs font-medium text-gray-1 whitespace-nowrap">
-                              <TaskDepartmentSelect
-                                department={task.department}
-                                canEdit={canManage}
-                                onChange={updateTaskDepartmentAction.bind(null, task.id, project.id)}
-                              />
-                            </td>
-                            <td className="py-2.5 px-2 text-gray-1">
-                              <AssigneeHoverPreview
-                                name={task.assigneeName}
-                                avatarUrl={task.assigneeAvatarUrl}
-                                department={task.assigneeDepartment}
-                                role={task.assigneeRole}
-                              >
-                                {canManage ? (
-                                  <TaskAssigneeSelect
-                                    assigneeId={task.assigneeId}
-                                    teammates={teammates}
-                                    onChange={assignTaskAction.bind(null, task.id, project.id)}
-                                  />
-                                ) : (
-                                  <span className="text-xs font-medium text-ink hover:text-viettel-red transition-colors cursor-pointer">
-                                    {task.assigneeName ?? "Chưa gán"}
-                                  </span>
-                                )}
-                              </AssigneeHoverPreview>
-                            </td>
-                            <td className="py-2.5 px-2 text-gray-1">
-                              {canManage ? (
-                                <TaskDeadlineSelect
-                                  deadline={task.deadline}
-                                  onChange={updateTaskDeadlineAction.bind(
-                                    null,
-                                    task.id,
-                                    project.id,
-                                  )}
-                                />
-                              ) : (
-                                task.deadline
-                                  ? new Date(task.deadline).toLocaleDateString("vi-VN")
-                                  : "—"
-                              )}
-                            </td>
-                            <td className="py-2.5 px-2">
-                              {canManage ? (
-                                <TaskPrioritySelect
-                                  priority={task.priority as TaskPriority}
-                                  onChange={updateTaskPriorityAction.bind(
-                                    null,
-                                    task.id,
-                                    project.id,
-                                  )}
-                                />
-                              ) : (
-                                <TaskPriorityBadge priority={task.priority as TaskPriority} />
-                              )}
-                            </td>
-                            <td className="py-2.5 px-2">
-                              {canEditStatus ? (
-                                <TaskStatusSelect
-                                  status={task.effectiveStatus}
-                                  onChange={updateTaskStatusAction.bind(
-                                    null,
-                                    task.id,
-                                    project.id,
-                                  )}
-                                />
-                              ) : (
-                                <TaskStatusBadge status={task.effectiveStatus} />
-                              )}
-                            </td>
-                            {canManage && (
-                              <td className="py-2.5 pr-3 text-right">
-                                <ConfirmDeleteButton
-                                  confirmMessage={`Xoá task "${task.title}"?`}
-                                  action={deleteTaskAction.bind(null, task.id, project.id)}
-                                  label=""
-                                  className="!p-1"
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </ConfirmDeleteButton>
-                              </td>
-                            )}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
+            <PhaseTaskTable
+              phaseId={phase.id}
+              projectId={project.id}
+              tasks={phase.tasks}
+              canManage={canManage}
+              role={role}
+              isProjectPm={isProjectPm}
+              currentUserId={user.id}
+              teammates={teammates}
+              onStatusChange={(taskId, st) => updateTaskStatusAction(taskId, project.id, st)}
+              onPriorityChange={(taskId, p) => updateTaskPriorityAction(taskId, project.id, p)}
+              onDepartmentChange={(taskId, d) => updateTaskDepartmentAction(taskId, project.id, d)}
+              onAssigneeChange={(taskId, aid) => assignTaskAction(taskId, project.id, aid)}
+              onDeadlineChange={(taskId, dl) => updateTaskDeadlineAction(taskId, project.id, dl)}
+              onDeleteTask={(taskId) => deleteTaskAction(taskId, project.id)}
+              onReorderTasks={(pId, orderedIds) => reorderPhaseTasksAction(pId, project.id, orderedIds)}
+            />
 
             {canManage && (
               <AddTaskForm
