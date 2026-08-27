@@ -40,6 +40,13 @@ export async function updateProfileAction(
   return { error: null, success: true };
 }
 
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import {
+  checkPasswordLockout,
+  recordFailedPasswordAttempt,
+  resetPasswordAttempts,
+} from "@/lib/security/password-rate-limit";
+
 export async function updatePasswordAction(
   _prevState: ProfileActionState,
   formData: FormData,
@@ -48,20 +55,67 @@ export async function updatePasswordAction(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { error: "Chưa đăng nhập.", success: false };
+  if (!user || !user.email) return { error: "Chưa đăng nhập.", success: false };
 
+  // 1. Kiểm tra trạng thái khóa do nhập sai nhiều lần
+  const lockout = checkPasswordLockout(user.id);
+  if (lockout.isLocked) {
+    return {
+      error: `Bạn đã nhập sai mật khẩu quá 5 lần. Vui lòng chờ ${lockout.remainingMinutes} phút (${lockout.remainingSeconds} giây) trước khi thử lại.`,
+      success: false,
+    };
+  }
+
+  const currentPassword = (formData.get("currentPassword") as string) ?? "";
   const newPassword = (formData.get("newPassword") as string) ?? "";
   const confirmPassword = (formData.get("confirmPassword") as string) ?? "";
 
+  // 2. Validate dữ liệu đầu vào
+  if (!currentPassword) {
+    return { error: "Vui lòng nhập mật khẩu hiện tại.", success: false };
+  }
   if (newPassword.length < 6) {
-    return { error: "Mật khẩu mới phải ít nhất 6 ký tự.", success: false };
+    return { error: "Mật khẩu mới phải có ít nhất 6 ký tự.", success: false };
   }
   if (newPassword !== confirmPassword) {
-    return { error: "Xác nhận mật khẩu không khớp.", success: false };
+    return { error: "Xác nhận mật khẩu mới không khớp.", success: false };
+  }
+  if (newPassword === currentPassword) {
+    return { error: "Mật khẩu mới không được trùng với mật khẩu hiện tại.", success: false };
   }
 
-  const { error } = await supabase.auth.updateUser({ password: newPassword });
-  if (error) return { error: error.message, success: false };
+  // 3. Xác thực mật khẩu cũ bằng client Supabase độc lập
+  const verifyClient = createSupabaseClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    { auth: { persistSession: false, autoRefreshToken: false } },
+  );
+
+  const { error: verifyError } = await verifyClient.auth.signInWithPassword({
+    email: user.email,
+    password: currentPassword,
+  });
+
+  if (verifyError) {
+    const attemptResult = recordFailedPasswordAttempt(user.id);
+    if (attemptResult.isLocked) {
+      return {
+        error: `Bạn đã nhập sai mật khẩu 5 lần liên tiếp. Chức năng đổi mật khẩu bị tạm khóa trong vòng 5 phút.`,
+        success: false,
+      };
+    }
+    return {
+      error: `Mật khẩu hiện tại không chính xác. Bạn còn ${attemptResult.remainingAttempts} lần thử trước khi bị khóa 5 phút.`,
+      success: false,
+    };
+  }
+
+  // 4. Cập nhật mật khẩu mới qua session hiện tại
+  const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+  if (updateError) return { error: "Lỗi cập nhật: " + updateError.message, success: false };
+
+  // 5. Đổi mật khẩu thành công -> Reset bộ đếm số lần thử
+  resetPasswordAttempts(user.id);
 
   return { error: null, success: true };
 }
