@@ -50,8 +50,12 @@ export async function updateUserRoleAction(
     .eq("id", user.id)
     .single();
 
-  if (callerProfile?.role !== "admin") {
+   if (callerProfile?.role !== "admin") {
     return { error: "Chỉ Quản trị viên hệ thống (Admin) mới có quyền phân quyền người dùng." };
+  }
+
+  if (targetUserId === user.id) {
+    return { error: "Bạn không thể thay đổi quyền của chính mình." };
   }
 
   const { error } = await updateUserRole(supabase, targetUserId, newRole);

@@ -58,13 +58,14 @@ export function UserRoleSelect({
   const style = ROLE_STYLES[role] || ROLE_STYLES.member;
   const Icon = style.icon;
 
-  if (!isAdminCaller) {
+  if (!isAdminCaller || isSelf) {
     return (
       <span
         className={cn(
           "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold",
           style.bg,
         )}
+        title={isSelf ? "Bạn không thể thay đổi quyền của chính mình" : undefined}
       >
         <Icon className="h-3.5 w-3.5" />
         {style.text}
